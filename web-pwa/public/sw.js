@@ -1,30 +1,33 @@
-const CACHE_NAME = 'fantasy-l1-tn-v1';
+const CACHE_NAME = 'fantasy-l1-tn-v3';
+const BASE = '/fantasy-ligue-tunisienne-/';
 const APP_SHELL = [
-  '/',
-  '/index.html',
-  '/manifest.json',
-  '/icons/icon-192.png',
-  '/icons/icon-512.png',
-  '/icons/icon-maskable-512.png',
-  '/icons/apple-touch-icon.png',
-  '/icons/favicon-64.png',
-  '/logos/ligue1_logo.png',
-  '/logos/ic_club_est.png',
-  '/logos/ic_club_ca.png',
-  '/logos/ic_club_ess.png',
-  '/logos/ic_club_ob.png',
-  '/logos/ic_club_cab.png',
-  '/logos/ic_club_st.png',
-  '/logos/ic_club_css.png',
-  '/logos/ic_club_jso.png',
-  '/logos/ic_club_usmo.png',
-  '/logos/ic_club_usbg.png',
-  '/logos/ic_club_esz.png',
-  '/logos/ic_club_esm.png',
-  '/logos/ic_club_asm.png',
-  '/logos/ic_club_cshl.png',
-  '/logos/ic_club_eshs.png',
-  '/logos/ic_club_psse.png',
+  BASE,
+  `${BASE}index.html`,
+  `${BASE}manifest.json`,
+  `${BASE}icons/icon-192.png`,
+  `${BASE}icons/icon-512.png`,
+  `${BASE}icons/icon-maskable-512.png`,
+  `${BASE}icons/apple-touch-icon.png`,
+  `${BASE}icons/favicon-64.png`,
+  `${BASE}images/hero_stadium.jpg`,
+  `${BASE}images/league_banner.jpg`,
+  `${BASE}logos/ligue1_logo.png`,
+  `${BASE}logos/ic_club_est.png`,
+  `${BASE}logos/ic_club_ca.png`,
+  `${BASE}logos/ic_club_ess.png`,
+  `${BASE}logos/ic_club_ob.png`,
+  `${BASE}logos/ic_club_cab.png`,
+  `${BASE}logos/ic_club_st.png`,
+  `${BASE}logos/ic_club_css.png`,
+  `${BASE}logos/ic_club_jso.png`,
+  `${BASE}logos/ic_club_usmo.png`,
+  `${BASE}logos/ic_club_usbg.png`,
+  `${BASE}logos/ic_club_esz.png`,
+  `${BASE}logos/ic_club_esm.png`,
+  `${BASE}logos/ic_club_asm.png`,
+  `${BASE}logos/ic_club_cshl.png`,
+  `${BASE}logos/ic_club_eshs.png`,
+  `${BASE}logos/ic_club_psse.png`,
 ];
 
 self.addEventListener('install', (event) => {
@@ -49,7 +52,7 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
 
-  // Live sports APIs: network-only / network-first so scores are never falsely cached as live
+  // Live sports APIs: network-only so live scores are never stale
   if (
     url.hostname.includes('api-sports.io') ||
     url.hostname.includes('thesportsdb.com')
@@ -58,21 +61,21 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Same-origin navigations: network-first with cached app shell fallback for offline install
+  // Same-origin navigations: network-first with cached app shell fallback
   if (request.mode === 'navigate') {
     event.respondWith(
       fetch(request)
         .then((response) => {
           const clone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', clone));
+          caches.open(CACHE_NAME).then((cache) => cache.put(`${BASE}index.html`, clone));
           return response;
         })
-        .catch(() => caches.match('/index.html'))
+        .catch(() => caches.match(`${BASE}index.html`))
     );
     return;
   }
 
-  // Static assets, logos, icons, JS/CSS bundles: cache-first with background refresh
+  // Static assets, logos, icons, images, JS/CSS bundles: cache-first with background refresh
   if (url.origin === self.location.origin) {
     event.respondWith(
       caches.match(request).then((cached) => {

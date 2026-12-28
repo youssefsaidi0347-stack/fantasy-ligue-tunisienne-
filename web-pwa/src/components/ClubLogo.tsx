@@ -9,21 +9,16 @@ interface ClubLogoProps {
 
 export function ClubLogo({ clubCode, color, size = 38, alt }: ClubLogoProps) {
   const [failed, setFailed] = useState(false);
-  const src = `/logos/ic_club_${clubCode.toLowerCase()}.png`;
+  const src = `${import.meta.env.BASE_URL}logos/ic_club_${clubCode.toLowerCase()}.png`;
 
   return (
     <div
+      className="club-crest"
       style={{
         width: size,
         height: size,
-        borderRadius: '50%',
-        background: '#ffffff',
         border: `2px solid ${color}`,
-        display: 'inline-flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        overflow: 'hidden',
-        flexShrink: 0,
+        boxShadow: `0 4px 12px rgba(0,0,0,0.42), 0 0 0 2px rgba(255,255,255,0.08), inset 0 1px 2px rgba(255,255,255,0.85)`,
       }}
     >
       {!failed ? (
@@ -32,15 +27,17 @@ export function ClubLogo({ clubCode, color, size = 38, alt }: ClubLogoProps) {
           alt={alt || `Logo ${clubCode}`}
           width={size - 6}
           height={size - 6}
-          style={{ objectFit: 'contain', width: '82%', height: '82%' }}
+          style={{ objectFit: 'contain', width: '80%', height: '80%' }}
+          loading="lazy"
           onError={() => setFailed(true)}
         />
       ) : (
         <span
+          className="font-display"
           style={{
-            fontSize: Math.max(9, Math.round(size * 0.28)),
+            fontSize: Math.max(10, Math.round(size * 0.34)),
             fontWeight: 900,
-            color: '#172B4D',
+            color: '#0D1A30',
           }}
         >
           {clubCode}

@@ -1,12 +1,13 @@
 import {
   ArrowLeftRight,
   Calendar,
+  ChevronRight,
   Download,
+  Radio,
   Settings,
   Shield,
   Trophy,
   Users,
-  Radio,
 } from 'lucide-react';
 import type { LiveSyncState, TabId, UserTeam } from '../types';
 import { formatTndShort } from '../utils/format';
@@ -32,22 +33,24 @@ export function HomePage({
   onNavigate,
   onOpenSettings,
 }: HomePageProps) {
+  const base = import.meta.env.BASE_URL;
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       {/* Top Bar */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <img
-            src="/logos/ligue1_logo.png"
+            src={`${base}logos/ligue1_logo.png`}
             alt="Ligue 1"
-            style={{ width: 34, height: 42, objectFit: 'contain' }}
+            style={{ width: 34, height: 42, objectFit: 'contain', filter: 'drop-shadow(0 4px 10px rgba(0,0,0,0.4))' }}
           />
           <div>
-            <div style={{ fontWeight: 900, fontSize: '1.05rem', letterSpacing: 0.3 }}>
+            <div className="font-display" style={{ fontWeight: 900, fontSize: '1.35rem', lineHeight: 1, letterSpacing: '0.04em' }}>
               FANTASY <span style={{ color: 'var(--gold)' }}>LIGUE 1</span>
             </div>
-            <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
-              Saison 2026–2027 • 16 clubs • 433 joueurs
+            <div style={{ fontSize: '0.73rem', color: 'var(--text-muted)', marginTop: 2 }}>
+              Tunisie • 2026–2027 • 16 clubs • 433 joueurs
             </div>
           </div>
         </div>
@@ -56,72 +59,76 @@ export function HomePage({
         </button>
       </div>
 
-      {/* Hero with official red LIGUE 1 logo */}
-      <div
-        className="card"
-        style={{
-          background:
-            'radial-gradient(circle at top, rgba(229,185,76,0.16), transparent 60%), linear-gradient(180deg, #172B4D 0%, #101F39 100%)',
-          border: '1px solid rgba(229,185,76,0.5)',
-          textAlign: 'center',
-          padding: '22px 16px',
-        }}
-      >
-        <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 12 }}>
-          <img
-            src="/logos/ligue1_logo.png"
-            alt="Logo officiel Ligue 1 Tunisie"
-            style={{
-              width: 146,
-              height: 'auto',
-              filter: 'drop-shadow(0 12px 24px rgba(0,0,0,0.45))',
-            }}
-          />
-        </div>
-        <h1 style={{ fontSize: '1.35rem', fontWeight: 900, marginBottom: 4 }}>
-          Fantasy Ligue Tunisienne
-        </h1>
-        <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginBottom: 14 }}>
-          {team.teamName} • Formation {team.formation}
-        </p>
+      {/* Floodlit Stadium Hero */}
+      <section className="hero-banner">
+        <img
+          src={`${base}images/hero_stadium.jpg`}
+          alt=""
+          className="hero-bg-img"
+          aria-hidden="true"
+        />
+        <div className="hero-scrim" />
+        <div className="hero-content">
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginBottom: 12, padding: '4px 12px', borderRadius: 999, background: 'rgba(8,18,36,0.7)', border: '1px solid rgba(240,194,75,0.4)', fontSize: '0.7rem', fontWeight: 800, color: 'var(--gold-soft)', letterSpacing: '0.06em' }}>
+            ★ SAISON OFFICIELLE 2026–2027 ★
+          </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
-          <div className="card-elevated" style={{ padding: 10 }}>
-            <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>Points</div>
-            <div style={{ fontSize: '1.15rem', fontWeight: 900, color: 'var(--gold)' }}>
-              {userTotalPoints}
+          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 14 }}>
+            <img
+              src={`${base}logos/ligue1_logo.png`}
+              alt="Logo officiel Ligue 1 Tunisie"
+              className="logo-float"
+              style={{ width: 158, height: 'auto' }}
+            />
+          </div>
+
+          <h1 className="font-display" style={{ fontSize: '2.15rem', fontWeight: 900, lineHeight: 1.02, marginBottom: 6, textShadow: '0 4px 18px rgba(0,0,0,0.6)' }}>
+            FANTASY LIGUE <span style={{ color: 'var(--gold)' }}>TUNISIENNE</span>
+          </h1>
+          <p style={{ fontSize: '0.86rem', color: 'var(--text-muted)', marginBottom: 18 }}>
+            {team.teamName} • Formation <strong style={{ color: '#fff' }}>{team.formation}</strong>
+          </p>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
+            <div className="stat-tile">
+              <div style={{ fontSize: '0.67rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Points</div>
+              <div className="font-display" style={{ fontSize: '1.65rem', fontWeight: 900, color: 'var(--gold)', lineHeight: 1.1 }}>
+                {userTotalPoints}
+              </div>
+            </div>
+            <div className="stat-tile">
+              <div style={{ fontSize: '0.67rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Banque</div>
+              <div className="font-display" style={{ fontSize: '1.35rem', fontWeight: 900, color: 'var(--success)', lineHeight: 1.3 }}>
+                {formatTndShort(remainingBudget)}
+              </div>
+            </div>
+            <div className="stat-tile">
+              <div style={{ fontSize: '0.67rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Transferts</div>
+              <div className="font-display" style={{ fontSize: '1.65rem', fontWeight: 900, color: '#fff', lineHeight: 1.1 }}>
+                {team.freeTransfersRemaining}
+              </div>
             </div>
           </div>
-          <div className="card-elevated" style={{ padding: 10 }}>
-            <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>Banque</div>
-            <div style={{ fontSize: '0.95rem', fontWeight: 900, color: 'var(--success)' }}>
-              {formatTndShort(remainingBudget)}
-            </div>
-          </div>
-          <div className="card-elevated" style={{ padding: 10 }}>
-            <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>Transferts</div>
-            <div style={{ fontSize: '1.15rem', fontWeight: 900 }}>{team.freeTransfersRemaining}</div>
-          </div>
         </div>
-      </div>
+      </section>
 
-      {/* Install PWA Prompt Card when available */}
+      {/* Install PWA Prompt Card */}
       {canInstall && (
         <div
           className="card"
           style={{
             borderColor: 'var(--gold)',
-            background: 'linear-gradient(90deg, rgba(229,185,76,0.16), rgba(41,70,109,0.9))',
+            background: 'linear-gradient(100deg, rgba(240,194,75,0.2) 0%, rgba(28,53,94,0.92) 60%)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
             gap: 12,
           }}
         >
-          <div style={{ fontSize: '0.82rem' }}>
-            <div style={{ fontWeight: 800, color: 'var(--gold)' }}>Installer sur Android</div>
-            <div style={{ color: 'var(--text-muted)' }}>
-              Ajoutez l'application sur votre écran d'accueil.
+          <div style={{ fontSize: '0.84rem' }}>
+            <div style={{ fontWeight: 800, color: 'var(--gold-soft)' }}>Installer sur votre écran d'accueil</div>
+            <div style={{ color: 'var(--text-muted)', fontSize: '0.76rem' }}>
+              Accès instantané en plein écran comme une vraie app.
             </div>
           </div>
           <button className="btn btn-gold" onClick={onInstall}>
@@ -132,29 +139,36 @@ export function HomePage({
 
       {/* Live Status Strip */}
       <button
-        className="card"
+        className="card card-interactive"
         onClick={() => onNavigate('matchweeks')}
         style={{
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          cursor: 'pointer',
-          textAlign: 'left',
-          borderColor: liveSync.liveMatchesCount > 0 ? 'var(--error)' : 'var(--border-subtle)',
+          gap: 12,
+          borderColor: liveSync.liveMatchesCount > 0 ? 'rgba(255,91,98,0.75)' : undefined,
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <Radio
-            size={20}
-            color={liveSync.liveMatchesCount > 0 ? 'var(--error)' : 'var(--gold)'}
-          />
-          <div>
-            <div style={{ fontWeight: 800, fontSize: '0.88rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+          <div
+            className="icon-medallion"
+            style={{
+              background:
+                liveSync.liveMatchesCount > 0
+                  ? 'linear-gradient(135deg, rgba(255,91,98,0.32), rgba(180,28,38,0.4))'
+                  : 'linear-gradient(135deg, rgba(240,194,75,0.25), rgba(199,149,34,0.22))',
+              border: `1px solid ${liveSync.liveMatchesCount > 0 ? 'rgba(255,91,98,0.6)' : 'rgba(240,194,75,0.45)'}`,
+            }}
+          >
+            <Radio size={20} color={liveSync.liveMatchesCount > 0 ? 'var(--error)' : 'var(--gold)'} />
+          </div>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontWeight: 800, fontSize: '0.94rem' }}>
               {liveSync.liveMatchesCount > 0
                 ? `${liveSync.liveMatchesCount} match(s) EN DIRECT`
                 : 'Suivi LIVE & 30 journées'}
             </div>
-            <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
+            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {liveSync.messageFr}
             </div>
           </div>
@@ -166,40 +180,66 @@ export function HomePage({
           }}
         >
           {liveSync.liveMatchesCount > 0 && <span className="pulse-dot" />}
-          {liveSync.liveMatchesCount > 0 ? 'LIVE' : 'VOIR'}
+          {liveSync.liveMatchesCount > 0 ? 'LIVE' : 'OUVRIR'}
         </span>
       </button>
 
-      {/* Quick Actions Grid */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-        <button className="card" onClick={() => onNavigate('team')} style={{ textAlign: 'left', cursor: 'pointer' }}>
-          <Shield size={22} color="var(--gold)" />
-          <div style={{ fontWeight: 800, marginTop: 8 }}>Mon Équipe</div>
-          <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>15 joueurs • Terrain & Capitaine</div>
+      {/* Gaming Quick Actions */}
+      <div className="grid-actions">
+        <button className="card card-interactive" onClick={() => onNavigate('team')}>
+          <div
+            className="icon-medallion"
+            style={{ background: 'linear-gradient(135deg, rgba(240,194,75,0.28), rgba(199,149,34,0.18))', border: '1px solid rgba(240,194,75,0.45)' }}
+          >
+            <Shield size={21} color="var(--gold)" />
+          </div>
+          <div style={{ fontWeight: 800, fontSize: '0.94rem', marginTop: 10 }}>Mon Équipe</div>
+          <div style={{ fontSize: '0.73rem', color: 'var(--text-muted)', marginTop: 2 }}>15 joueurs • Terrain</div>
         </button>
-        <button className="card" onClick={() => onNavigate('players')} style={{ textAlign: 'left', cursor: 'pointer' }}>
-          <Users size={22} color="var(--success)" />
-          <div style={{ fontWeight: 800, marginTop: 8 }}>433 Joueurs</div>
-          <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>16 clubs officiels & prix TND</div>
+
+        <button className="card card-interactive" onClick={() => onNavigate('players')}>
+          <div
+            className="icon-medallion"
+            style={{ background: 'linear-gradient(135deg, rgba(45,212,127,0.26), rgba(16,120,70,0.22))', border: '1px solid rgba(45,212,127,0.42)' }}
+          >
+            <Users size={21} color="var(--success)" />
+          </div>
+          <div style={{ fontWeight: 800, fontSize: '0.94rem', marginTop: 10 }}>433 Joueurs</div>
+          <div style={{ fontSize: '0.73rem', color: 'var(--text-muted)', marginTop: 2 }}>16 clubs officiels</div>
         </button>
-        <button className="card" onClick={() => onNavigate('transfers')} style={{ textAlign: 'left', cursor: 'pointer' }}>
-          <ArrowLeftRight size={22} color="#4CA5F5" />
-          <div style={{ fontWeight: 800, marginTop: 8 }}>Transferts</div>
-          <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Budget 100M TND</div>
+
+        <button className="card card-interactive" onClick={() => onNavigate('transfers')}>
+          <div
+            className="icon-medallion"
+            style={{ background: 'linear-gradient(135deg, rgba(74,168,255,0.26), rgba(28,88,160,0.26))', border: '1px solid rgba(74,168,255,0.45)' }}
+          >
+            <ArrowLeftRight size={21} color="var(--blue-accent)" />
+          </div>
+          <div style={{ fontWeight: 800, fontSize: '0.94rem', marginTop: 10 }}>Transferts</div>
+          <div style={{ fontSize: '0.73rem', color: 'var(--text-muted)', marginTop: 2 }}>Budget 100M TND</div>
         </button>
-        <button className="card" onClick={() => onNavigate('friends')} style={{ textAlign: 'left', cursor: 'pointer' }}>
-          <Trophy size={22} color="var(--warning)" />
-          <div style={{ fontWeight: 800, marginTop: 8 }}>Ligues privées</div>
-          <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Créer ou rejoindre avec un code</div>
+
+        <button className="card card-interactive" onClick={() => onNavigate('friends')}>
+          <div
+            className="icon-medallion"
+            style={{ background: 'linear-gradient(135deg, rgba(245,170,60,0.26), rgba(180,104,22,0.22))', border: '1px solid rgba(245,170,60,0.45)' }}
+          >
+            <Trophy size={21} color="var(--warning)" />
+          </div>
+          <div style={{ fontWeight: 800, fontSize: '0.94rem', marginTop: 10 }}>Ligues</div>
+          <div style={{ fontSize: '0.73rem', color: 'var(--text-muted)', marginTop: 2 }}>Privées & amis</div>
         </button>
       </div>
 
       <button
-        className="btn btn-royal"
-        style={{ width: '100%' }}
+        className="btn btn-gold"
+        style={{ width: '100%', minHeight: 50, justifyContent: 'space-between', padding: '12px 18px' }}
         onClick={() => onNavigate('matchweeks')}
       >
-        <Calendar size={18} /> Calendrier, Résultats & Classement L1
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 9 }}>
+          <Calendar size={19} /> Calendrier, Résultats & Classement L1
+        </span>
+        <ChevronRight size={19} />
       </button>
     </div>
   );

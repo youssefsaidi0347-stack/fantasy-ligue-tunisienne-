@@ -58,12 +58,13 @@ class StadiumAudioController {
     this.targetVolume = Math.min(1, Math.max(0, prefs.volumePercent / 100));
     if (!this.audio) {
       try {
-        const res = await fetch('/audio/football_soccer_stadium.mp3', { method: 'HEAD' });
+        const audioUrl = `${import.meta.env.BASE_URL}audio/football_soccer_stadium.mp3`;
+        const res = await fetch(audioUrl, { method: 'HEAD' });
         if (!res.ok) {
           this.emit('missing');
           return;
         }
-        this.ensureElement('/audio/football_soccer_stadium.mp3');
+        this.ensureElement(audioUrl);
       } catch {
         this.emit('missing');
         return;

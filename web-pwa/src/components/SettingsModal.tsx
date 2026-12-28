@@ -50,8 +50,10 @@ export function SettingsModal({
       <div className="modal-sheet" onClick={(e) => e.stopPropagation()}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>
-            <h2 style={{ fontSize: '1.15rem', fontWeight: 800 }}>PARAMÈTRES AUDIO</h2>
-            <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+            <h2 className="font-display" style={{ fontSize: '1.5rem', fontWeight: 900, lineHeight: 1 }}>
+              PARAMÈTRES <span style={{ color: 'var(--gold)' }}>AUDIO</span>
+            </h2>
+            <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: 2 }}>
               Football Soccer Stadium – Tunetank
             </p>
           </div>
@@ -62,13 +64,23 @@ export function SettingsModal({
 
         <div
           className="card-elevated"
-          style={{ borderColor: statusColor, background: 'rgba(16,31,57,0.7)' }}
+          style={{ borderColor: statusColor, background: 'rgba(8,18,36,0.75)' }}
         >
-          <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-            <Music size={20} color={statusColor} />
+          <div style={{ display: 'flex', gap: 11, alignItems: 'center' }}>
+            <div
+              className="icon-medallion"
+              style={{
+                width: 40,
+                height: 40,
+                background: 'rgba(240,194,75,0.14)',
+                border: `1px solid ${statusColor}`,
+              }}
+            >
+              <Music size={19} color={statusColor} />
+            </div>
             <div style={{ fontSize: '0.82rem', color: statusColor, fontWeight: 700 }}>
               {prefs.importedName || 'Piste : Football Soccer Stadium – Tunetank'}
-              <div style={{ fontWeight: 400, color: 'var(--text-muted)', marginTop: 2 }}>
+              <div style={{ fontWeight: 400, color: 'var(--text-muted)', marginTop: 2, fontSize: '0.76rem' }}>
                 {statusText}
               </div>
             </div>
@@ -110,14 +122,14 @@ export function SettingsModal({
               <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>
                 {prefs.enabled ? 'Musique activée' : 'Musique désactivée'}
               </div>
-              <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+              <div style={{ fontSize: '0.73rem', color: 'var(--text-muted)' }}>
                 Continue pendant la navigation
               </div>
             </div>
           </div>
           <button
             className={prefs.enabled ? 'btn btn-gold' : 'btn btn-ghost'}
-            style={{ minWidth: 84 }}
+            style={{ minWidth: 82, minHeight: 38 }}
             onClick={() => onToggle(!prefs.enabled)}
           >
             {prefs.enabled ? 'ON' : 'OFF'}
@@ -125,19 +137,21 @@ export function SettingsModal({
         </div>
 
         <div className="card-elevated">
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: '0.9rem' }}>
               <Volume2 size={18} color="var(--gold)" /> Volume
             </span>
-            <span style={{ color: 'var(--gold)', fontWeight: 800 }}>{prefs.volumePercent} %</span>
+            <span className="font-display" style={{ color: 'var(--gold)', fontWeight: 900, fontSize: '1.15rem' }}>
+              {prefs.volumePercent} %
+            </span>
           </div>
           <input
             type="range"
+            className="slider-gold"
             min={0}
             max={100}
             value={prefs.volumePercent}
             onChange={(e) => onVolume(Number(e.target.value))}
-            style={{ width: '100%', accentColor: '#E5B94C' }}
           />
         </div>
       </div>

@@ -3,8 +3,8 @@
   "short_name": "Fantasy L1",
   "description": "Fantasy football officiel de la Ligue 1 tunisienne : 16 clubs, 433 joueurs, 30 journées, budget 100M TND, transferts, ligues privées et suivi LIVE.",
   "lang": "fr",
-  "start_url": "/",
-  "scope": "/",
+  "start_url": "/fantasy-ligue-tunisienne-/",
+  "scope": "/fantasy-ligue-tunisienne-/",
   "display": "standalone",
   "orientation": "portrait-primary",
   "background_color": "#172B4D",
@@ -12,19 +12,19 @@
   "categories": ["sports", "games"],
   "icons": [
     {
-      "src": "/icons/icon-192.png",
+      "src": "/fantasy-ligue-tunisienne-/icons/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icons/icon-512.png",
+      "src": "/fantasy-ligue-tunisienne-/icons/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icons/icon-maskable-512.png",
+      "src": "/fantasy-ligue-tunisienne-/icons/icon-maskable-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
@@ -33,18 +33,18 @@
   "shortcuts": [
     {
       "name": "Mon équipe",
-      "url": "/?tab=team",
-      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+      "url": "/fantasy-ligue-tunisienne-/?tab=team",
+      "icons": [{ "src": "/fantasy-ligue-tunisienne-/icons/icon-192.png", "sizes": "192x192" }]
     },
     {
       "name": "Journées & LIVE",
-      "url": "/?tab=matchweeks",
-      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+      "url": "/fantasy-ligue-tunisienne-/?tab=matchweeks",
+      "icons": [{ "src": "/fantasy-ligue-tunisienne-/icons/icon-192.png", "sizes": "192x192" }]
     },
     {
       "name": "Joueurs",
-      "url": "/?tab=players",
-      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+      "url": "/fantasy-ligue-tunisienne-/?tab=players",
+      "icons": [{ "src": "/fantasy-ligue-tunisienne-/icons/icon-192.png", "sizes": "192x192" }]
     }
   ]
 }

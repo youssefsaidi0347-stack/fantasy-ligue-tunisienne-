@@ -443,6 +443,8 @@ export default function App() {
     showToast(`Déjà membre de ${found.name}.`);
   };
 
+  const base = import.meta.env.BASE_URL;
+
   const navItems: Array<{ id: TabId; label: string; icon: JSX.Element }> = [
     { id: 'home', label: 'Accueil', icon: <Home size={19} /> },
     { id: 'team', label: 'Équipe', icon: <Shield size={19} /> },
@@ -453,22 +455,64 @@ export default function App() {
 
   return (
     <div className="app-shell">
+      {/* Desktop Navigation Rail */}
+      <aside className="desktop-rail" aria-label="Navigation bureau">
+        <div className="rail-brand">
+          <img
+            src={`${base}logos/ligue1_logo.png`}
+            alt="Ligue 1"
+            style={{ width: 34, height: 42, objectFit: 'contain' }}
+          />
+          <div>
+            <div className="font-display" style={{ fontWeight: 900, fontSize: '1.25rem', lineHeight: 1 }}>
+              FANTASY <span style={{ color: 'var(--gold)' }}>L1</span>
+            </div>
+            <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>Tunisie 2026–2027</div>
+          </div>
+        </div>
+
+        {navItems.map((item) => {
+          const active =
+            tab === item.id ||
+            (item.id === 'team' && tab === 'transfers') ||
+            (item.id === 'leaderboard' && tab === 'friends');
+          return (
+            <button
+              key={item.id}
+              className={`rail-item ${active ? 'active' : ''}`}
+              onClick={() => setTab(item.id)}
+            >
+              {item.icon}
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+
+        <div style={{ flex: 1 }} />
+
+        <button className="rail-item" onClick={() => setShowSettings(true)}>
+          <Music size={19} />
+          <span>Audio & Paramètres</span>
+        </button>
+      </aside>
+
       <main className="app-main">
         {/* Autoplay blocked banner for Chrome Android */}
         {audioPrefs.enabled && audioStatus === 'blocked' && (
           <div
             className="card"
             style={{
-              marginBottom: 12,
+              marginBottom: 14,
               borderColor: 'var(--gold)',
+              background: 'linear-gradient(95deg, rgba(240,194,75,0.2), rgba(20,38,68,0.95))',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
               gap: 10,
-              padding: '10px 12px',
+              padding: '10px 14px',
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.8rem', fontWeight: 700 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.82rem', fontWeight: 700 }}>
               <Music size={18} color="var(--gold)" />
               Musique en attente
             </div>
@@ -482,84 +526,86 @@ export default function App() {
           </div>
         )}
 
-        {tab === 'home' && (
-          <HomePage
-            team={team}
-            remainingBudget={remainingBudget}
-            userTotalPoints={userTotalPoints}
-            liveSync={liveSync}
-            canInstall={Boolean(installPrompt)}
-            onInstall={() => void handleInstall()}
-            onNavigate={setTab}
-            onOpenSettings={() => setShowSettings(true)}
-          />
-        )}
+        <div key={tab} className="page-enter">
+          {tab === 'home' && (
+            <HomePage
+              team={team}
+              remainingBudget={remainingBudget}
+              userTotalPoints={userTotalPoints}
+              liveSync={liveSync}
+              canInstall={Boolean(installPrompt)}
+              onInstall={() => void handleInstall()}
+              onNavigate={setTab}
+              onOpenSettings={() => setShowSettings(true)}
+            />
+          )}
 
-        {tab === 'team' && (
-          <MyTeamPage
-            team={team}
-            playersById={playersById}
-            remainingBudget={remainingBudget}
-            userTotalPoints={userTotalPoints}
-            onChangeFormation={handleChangeFormation}
-            onSetCaptain={(id) => {
-              setTeam({ ...team, captainPlayerId: id });
-              showToast('Capitaine (x2) mis à jour.');
-            }}
-            onSwapPlayers={handleSwapPlayers}
-            onRenameTeam={(name) => {
-              setTeam({ ...team, teamName: name });
-              showToast('Nom d’équipe enregistré.');
-            }}
-            onResetTeam={() => {
-              setTeam(defaultTeam);
-              showToast('Équipe réinitialisée.');
-            }}
-            onOpenTransfers={() => setTab('transfers')}
-          />
-        )}
+          {tab === 'team' && (
+            <MyTeamPage
+              team={team}
+              playersById={playersById}
+              remainingBudget={remainingBudget}
+              userTotalPoints={userTotalPoints}
+              onChangeFormation={handleChangeFormation}
+              onSetCaptain={(id) => {
+                setTeam({ ...team, captainPlayerId: id });
+                showToast('Capitaine (x2) mis à jour.');
+              }}
+              onSwapPlayers={handleSwapPlayers}
+              onRenameTeam={(name) => {
+                setTeam({ ...team, teamName: name });
+                showToast('Nom d’équipe enregistré.');
+              }}
+              onResetTeam={() => {
+                setTeam(defaultTeam);
+                showToast('Équipe réinitialisée.');
+              }}
+              onOpenTransfers={() => setTab('transfers')}
+            />
+          )}
 
-        {tab === 'players' && (
-          <PlayersPage
-            clubs={clubs}
-            players={players}
-            teamIds={teamIds}
-            onUpdatePrice={handleUpdatePrice}
-          />
-        )}
+          {tab === 'players' && (
+            <PlayersPage
+              clubs={clubs}
+              players={players}
+              teamIds={teamIds}
+              onUpdatePrice={handleUpdatePrice}
+            />
+          )}
 
-        {tab === 'matchweeks' && (
-          <MatchweeksPage
-            clubs={clubs}
-            matchweeks={matchweeks}
-            fixtures={fixtures}
-            selectedMw={selectedMw}
-            liveSync={liveSync}
-            onSelectMw={setSelectedMw}
-            onRefreshLive={() => void refreshLive(true)}
-          />
-        )}
+          {tab === 'matchweeks' && (
+            <MatchweeksPage
+              clubs={clubs}
+              matchweeks={matchweeks}
+              fixtures={fixtures}
+              selectedMw={selectedMw}
+              liveSync={liveSync}
+              onSelectMw={setSelectedMw}
+              onRefreshLive={() => void refreshLive(true)}
+            />
+          )}
 
-        {tab === 'transfers' && (
-          <TransfersPage
-            team={team}
-            players={players}
-            remainingBudget={remainingBudget}
-            onExecuteTransfer={handleTransfer}
-          />
-        )}
+          {tab === 'transfers' && (
+            <TransfersPage
+              team={team}
+              players={players}
+              remainingBudget={remainingBudget}
+              onExecuteTransfer={handleTransfer}
+            />
+          )}
 
-        {(tab === 'leaderboard' || tab === 'friends') && (
-          <LeaderboardAndLeaguesPage
-            mode={tab}
-            team={team}
-            userTotalPoints={userTotalPoints}
-            leagues={leagues}
-            onCreateLeague={handleCreateLeague}
-            onJoinLeague={handleJoinLeague}
-            onToast={showToast}
-          />
-        )}
+          {(tab === 'leaderboard' || tab === 'friends') && (
+            <LeaderboardAndLeaguesPage
+              mode={tab}
+              team={team}
+              userTotalPoints={userTotalPoints}
+              leagues={leagues}
+              onCreateLeague={handleCreateLeague}
+              onJoinLeague={handleJoinLeague}
+              onToast={showToast}
+            />
+          )}
+        </div>
       </main>
 
       <nav className="bottom-nav" aria-label="Navigation principale">
