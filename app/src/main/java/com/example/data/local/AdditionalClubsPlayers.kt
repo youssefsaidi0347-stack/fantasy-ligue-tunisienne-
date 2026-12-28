@@ -1,0 +1,407 @@
+package com.example.data.local
+
+/**
+ * Effectifs des 8 clubs ajoutés pour la saison 2026-2027 (241 joueurs uniques).
+ * - Les prix fantasy en TND sont fictifs, individualisés et modifiables :
+ *   • Gardiens   : 2 à 8 M TND
+ *   • Défenseurs : 2 à 9 M TND
+ *   • Milieux    : 3 à 10 M TND
+ *   • Attaquants : 3 à 12 M TND
+ * - Doublons inter-clubs résolus :
+ *   • Ghazi Abderrazzak et Fakhreddine Ouji : rattachés à ES Hammam-Sousse (vérifié 2026).
+ *   • Anouar Jouini (JSO) et Mohamed Bechir Abbassi (USBG) : non dupliqués dans AS Marsa.
+ * - Statistiques et points fantasy non inventés : affichés « À vérifier ».
+ */
+internal object AdditionalClubsPlayers {
+
+    val players: List<PlayerEntity> =
+        // 9. US Monastir (32)
+        SampleDataProvider.buildClubPlayers(
+            clubName = "US Monastir",
+            clubCode = "USMo",
+            colorHex = 0xFF1565C0,
+            prefix = "usmo",
+            gks = listOf(
+                "Rayen Besbes" to 5.0,
+                "Ahmed Slimane" to 3.5,
+                "Yassine Kallel" to 2.5,
+                "Dries Arfaoui" to 2.5,
+            ),
+            defs = listOf(
+                "Mahmoud Ghorbel" to 6.5,
+                "Youssef Herch" to 4.5,
+                "Abderrahman Bouzganda" to 3.5,
+                "Rayane Azzouz" to 4.5,
+                "Ayman Ben Mohamed" to 6.0,
+                "Aboubakar Benga Youssouf" to 4.0,
+                "Montassar Boughzala" to 3.5,
+                "Nour Zamen Zammouri" to 5.5,
+                "Mohamed Firas Amri" to 3.5,
+                "Bayram Nouicer" to 3.0,
+                "Rayan Boukadida" to 3.5,
+            ),
+            mids = listOf(
+                "Miras Ben Hassan" to 4.5,
+                "Ousmane Diané" to 5.0,
+                "Raed Bouchniba" to 6.5,
+                "Malek Mehri" to 6.0,
+                "Adnene Yaakoubi" to 5.5,
+                "Salah Barhoumi" to 4.5,
+                "Chaïm El Djebali" to 7.0,
+                "Mazen Slama" to 3.5,
+                "Adem Boulila" to 4.0,
+                "Behaja Tsirava" to 4.5,
+                "Mohamed Boussadia" to 4.0,
+                "Nassim Douihech" to 4.0,
+            ),
+            fwds = listOf(
+                "Ahmed Bouassida" to 5.5,
+                "Yassine Amri" to 6.5,
+                "Samy Bouali" to 4.5,
+                "Béchir Yacoub" to 5.5,
+                "Ibrahim Gadiaga" to 6.0,
+            ),
+        ) +
+            // 10. US Ben Guerdane (21) — Ghazi Abderrazzak & Fakhreddine Ouji rattachés à ESHS (doublon évité)
+            SampleDataProvider.buildClubPlayers(
+                clubName = "US Ben Guerdane",
+                clubCode = "USBG",
+                colorHex = 0xFFF9A825,
+                prefix = "usbg",
+                gks = listOf(
+                    "Mokhtar Ifaoui" to 3.5,
+                    "Mohamed Bechir Abbassi" to 4.5,
+                ),
+                defs = listOf(
+                    "Mohamed Yeken" to 4.5,
+                    "Iyed Touis" to 3.5,
+                    "Salah Harrabi" to 4.0,
+                    "Rayane Chaibi" to 3.5,
+                    "Skander Labidi" to 4.5,
+                ),
+                mids = listOf(
+                    "Aymen Amri" to 4.0,
+                    "Adem Kouraichi" to 3.5,
+                    "Mohamed Hamed" to 3.5,
+                    "Khemais Maaouani" to 5.0,
+                    "Amour Loussoukou" to 5.5,
+                    "Iyadh Akrout" to 4.0,
+                    "Junior Bida" to 4.5,
+                    "Ghazi Ayadi" to 6.0,
+                    "Ayoub Ben Mcharek" to 4.0,
+                    "Idriss Mhirsi" to 6.5,
+                    "Kais Fdhil" to 3.5,
+                    "Jassem Abcha" to 4.0,
+                ),
+                fwds = listOf(
+                    "Nassim Chachia" to 5.0,
+                    "Foued Timoumi" to 4.5,
+                ),
+                notesByName = mapOf(
+                    "Mohamed Bechir Abbassi" to "Vérifié USBG (non dupliqué côté AS Marsa) • Prix fantasy estimé • Stats à vérifier",
+                ),
+            ) +
+            // 11. ES Zarzis (30)
+            SampleDataProvider.buildClubPlayers(
+                clubName = "ES Zarzis",
+                clubCode = "ESZ",
+                colorHex = 0xFFD32F2F,
+                prefix = "esz",
+                gks = listOf(
+                    "Hamza Ghanmi" to 3.0,
+                    "Seifeddine Charfi" to 5.0,
+                    "Haykeul Taleb" to 2.5,
+                ),
+                defs = listOf(
+                    "Dhiaeddine Jouini" to 3.5,
+                    "Hazem Mounadi" to 3.0,
+                    "Jassem Belkilani" to 3.5,
+                    "Lamjed Rjili" to 4.0,
+                    "Mohamed Ghouma" to 4.0,
+                    "Mokhtar Ben Zid" to 3.0,
+                    "Pape Mamour Diallo" to 4.5,
+                    "Sadok Touj" to 3.5,
+                    "Yassine Laariadh" to 3.0,
+                    "Samba Diouf" to 4.0,
+                ),
+                mids = listOf(
+                    "Alseny Touré" to 4.5,
+                    "Amir Tajouri" to 4.0,
+                    "David Nyengue" to 4.5,
+                    "Khalil Kassab" to 5.0,
+                    "Moatez Chouchane" to 3.5,
+                    "Mohamed Smaali" to 3.5,
+                    "Ousseynou Touré" to 4.5,
+                    "Yacine El Kassah" to 4.0,
+                    "Yakubu Sadik Abubakar" to 4.5,
+                    "Zidane Labidi" to 4.0,
+                ),
+                fwds = listOf(
+                    "Adem Garreb" to 5.0,
+                    "Adem Taous" to 4.5,
+                    "Adepoju Oluwaseun" to 5.0,
+                    "Daniel Onyemuchara" to 4.5,
+                    "Hamdi Labidi" to 6.0,
+                    "Hedia Jertila Mohamed" to 4.0,
+                    "Kebba Sowe" to 5.0,
+                ),
+            ) +
+            // 12. ES Métlaoui (35)
+            SampleDataProvider.buildClubPlayers(
+                clubName = "ES Métlaoui",
+                clubCode = "ESM",
+                colorHex = 0xFFFBC02D,
+                prefix = "esm",
+                gks = listOf(
+                    "Mohamed Aziz Bejaoui" to 3.5,
+                    "Yassine Mechri" to 2.5,
+                ),
+                defs = listOf(
+                    "Irenée Togbedji Glele" to 4.0,
+                    "Oussama Hichri" to 3.5,
+                    "Ited Fajraoui" to 3.0,
+                    "Ayoub Tlili" to 4.0,
+                    "Montasser Toumi" to 3.0,
+                    "Mohamed Amine Bouzaabia" to 3.5,
+                    "Mohamed Aziz Ghrissi" to 3.0,
+                    "Anis Lakhel" to 3.5,
+                    "Karim Messai" to 3.0,
+                    "Yassine Soltani" to 3.5,
+                ),
+                mids = listOf(
+                    "Mohamed Ameur Belghith" to 3.5,
+                    "Bacem Hajji" to 3.5,
+                    "Eric Kouassi" to 4.5,
+                    "Ismail Hermes" to 4.0,
+                    "Abdoulaye Bangoura" to 4.5,
+                    "Obaid Chabbi" to 3.5,
+                    "Chérif Bodian" to 4.5,
+                    "Jeffrey André Nyobe" to 4.0,
+                    "Souhail Bouani" to 3.5,
+                    "Jaouher Dinari" to 3.5,
+                    "Morched Faraa" to 3.5,
+                    "Ayoub Khelifi" to 3.5,
+                    "Mohamed Amine Mbarki" to 4.0,
+                    "Yassine Messaoui" to 3.5,
+                    "Youssef Mrad" to 3.5,
+                ),
+                fwds = listOf(
+                    "Oussama Naffati" to 4.5,
+                    "Ameur Jouini" to 4.0,
+                    "Brandon Nana" to 4.5,
+                    "Ifeanyi Ogba" to 4.5,
+                    "Najd Dabbebi" to 4.0,
+                    "Mohamed Ali Ourimi" to 3.5,
+                    "Naby Sylla" to 5.0,
+                    "Drissa Traoré" to 4.5,
+                ),
+                notesByName = mapOf(
+                    "Mohamed Amine Bouzaabia" to "À vérifier : nom proche de Mohamed Bouzaabia (ESS) • Prix fantasy estimé",
+                ),
+            ) +
+            // 13. AS Marsa (30) — 7 joueurs fournis + compléments vérifiés (Sofascore/Flashscore/Wikipedia)
+            SampleDataProvider.buildClubPlayers(
+                clubName = "AS Marsa",
+                clubCode = "ASM",
+                colorHex = 0xFFF9A825,
+                prefix = "asm",
+                gks = listOf(
+                    "Hamza Ben Cherifia" to 4.5,
+                    "Sami Helal" to 4.0,
+                    "Mohamed Ben Braiek" to 2.5,
+                ),
+                defs = listOf(
+                    "Aziz Chaouch" to 4.0,
+                    "Oussama Bahri" to 4.0,
+                    "Oussama Jebali" to 4.5,
+                    "Amine Kechiche" to 4.0,
+                    "Yassine Boukhris" to 3.5,
+                    "Abbas Abdul Wadud" to 3.5,
+                    "Mohamed Hedi Moslem" to 3.0,
+                    "Ameur El Omrani" to 4.5,
+                    "Fares Meskini" to 3.5,
+                ),
+                mids = listOf(
+                    "Philip Adejoh" to 5.0,
+                    "Mohamed Amine Khaloui" to 4.5,
+                    "Kouni Khalfa" to 4.5,
+                    "Abdelkader Gasmi" to 4.0,
+                    "Haroun Ayari" to 3.5,
+                    "Amor Traidi" to 3.5,
+                    "Mohamed Aziz Traidi" to 4.0,
+                    "Amanallah Ben Hamida" to 4.0,
+                    "Fares Neji" to 4.0,
+                    "Ricky Hans Gneba" to 4.5,
+                ),
+                fwds = listOf(
+                    "Firas Iffia" to 5.5,
+                    "Mohamed Rayane Hamrouni" to 5.0,
+                    "Koussay Maacha" to 4.5,
+                    "Youssouf Dao" to 5.5,
+                    "Ahmed Hadhri" to 4.5,
+                    "Yassine Zouari" to 4.0,
+                    "Victorino Polaco" to 4.5,
+                    "Nour Mani" to 4.0,
+                ),
+                notesByName = mapOf(
+                    "Hamza Ben Cherifia" to "Poste vérifié (Gardien) • Prix fantasy estimé • Stats à vérifier",
+                    "Aziz Chaouch" to "Poste vérifié (Défenseur droit) • Prix fantasy estimé • Stats à vérifier",
+                    "Oussama Bahri" to "Poste vérifié (Défenseur) • Prix fantasy estimé • Stats à vérifier",
+                    "Oussama Jebali" to "Poste vérifié (Défenseur) • Prix fantasy estimé • Stats à vérifier",
+                    "Amine Kechiche" to "Poste vérifié (Défenseur central) • Prix fantasy estimé • Stats à vérifier",
+                    "Philip Adejoh" to "Poste vérifié (Milieu central) • Prix fantasy estimé • Stats à vérifier",
+                    "Mohamed Amine Khaloui" to "Poste vérifié (Milieu défensif) • Prix fantasy estimé • Stats à vérifier",
+                ),
+            ) +
+            // 14. CS Hammam-Lif (21) — Effectif milieu à compléter (À vérifier)
+            SampleDataProvider.buildClubPlayers(
+                clubName = "CS Hammam-Lif",
+                clubCode = "CSHL",
+                colorHex = 0xFF2E7D32,
+                prefix = "cshl",
+                gks = listOf(
+                    "Moez Ben Cherifia" to 6.5,
+                    "Bilel Aziz" to 2.5,
+                ),
+                defs = listOf(
+                    "Houcine Rabii" to 5.0,
+                    "Firas Ben Ammar" to 3.5,
+                    "Fares Labidi" to 3.5,
+                    "Haythem Mhamdi" to 3.5,
+                    "Iheb Dridi" to 3.0,
+                    "Rayane Haddad" to 3.5,
+                    "Bahaeddine Sellami" to 3.5,
+                    "Louay Zarrouk" to 3.0,
+                    "Moussa Ben Moussa" to 3.5,
+                    "Chiheb Ben Frej" to 3.5,
+                ),
+                mids = listOf(
+                    "Seifallah Meskini" to 4.5,
+                ),
+                fwds = listOf(
+                    "Khaldoun Mansour" to 4.5,
+                    "Pa Omar Jobe" to 6.0,
+                    "Hassen Manai" to 4.0,
+                    "Rafik Kamerji" to 4.5,
+                    "Zied Ben Salem" to 4.0,
+                    "Bilal Touati" to 4.5,
+                    "Yassine Chamakhi" to 7.5,
+                    "Bechir Mkadem" to 3.5,
+                ),
+                notesByName = mapOf(
+                    "Moez Ben Cherifia" to "Recrue vérifiée 2026 (Gardien) • Prix fantasy estimé • Stats à vérifier",
+                    "Yassine Chamakhi" to "Recrue vérifiée 2026 (Attaquant) • Prix fantasy estimé • Stats à vérifier",
+                    "Seifallah Meskini" to "Effectif milieu à compléter • Prix fantasy estimé • Stats à vérifier",
+                    "Bilal Touati" to "À vérifier : orthographe proche de Bilel Touati (JS Omrane) • Prix estimé",
+                ),
+            ) +
+            // 15. ES Hammam-Sousse (36) — inclut Ghazi Abderrazzak et Fakhreddine Ouji (vérifiés 2026)
+            SampleDataProvider.buildClubPlayers(
+                clubName = "ES Hammam-Sousse",
+                clubCode = "ESHS",
+                colorHex = 0xFFFBC02D,
+                prefix = "eshs",
+                gks = listOf(
+                    "Mohamed Amine Hazgui" to 3.5,
+                    "Charfeddine Nasreli" to 2.5,
+                    "Alaa Hefaidh" to 2.5,
+                    "Mohamed Aziz Sabri" to 2.0,
+                ),
+                defs = listOf(
+                    "Nour El Beji" to 3.5,
+                    "Ghazi Abderrazzak" to 5.5,
+                    "Rayen Ben Abdallah" to 3.5,
+                    "Rayane Issaoui" to 3.0,
+                    "Moatez Ben Abdallah" to 3.0,
+                    "Ousmane Tenguiano" to 4.0,
+                    "Mohamed Amine Helal" to 3.5,
+                    "Moayed Hassine" to 3.0,
+                    "Jaafer Moussa" to 3.0,
+                    "Rayane Ouni" to 3.0,
+                ),
+                mids = listOf(
+                    "Rayn Kizito" to 4.0,
+                    "Ali Ben Hassine" to 3.5,
+                    "Mossaab Sassi" to 5.5,
+                    "Malek Baayou" to 5.5,
+                    "Amine Jaziri" to 4.0,
+                    "Khalil Mechergui" to 3.5,
+                    "Iyadh Houli" to 3.5,
+                    "Mohamed Amine Abid" to 4.0,
+                    "Mohamed Amine Belghith" to 3.5,
+                    "Ayoub Chaabane" to 3.5,
+                    "Montasser Frej" to 3.5,
+                    "Mohamed Sadok Jemmali" to 3.5,
+                ),
+                fwds = listOf(
+                    "Omar Smari" to 4.0,
+                    "Fakhreddine Ouji" to 5.5,
+                    "Mohamed Amine Jarray" to 3.5,
+                    "Raed Haj Abdallah" to 3.5,
+                    "Fedi Bouali Slimane" to 3.5,
+                    "Moomen Ben Salah" to 3.5,
+                    "Taieb Ben Zitoun" to 4.0,
+                    "Nassim Boukadida" to 3.5,
+                    "Nour Karoui" to 3.5,
+                    "Obiri Martin" to 4.5,
+                ),
+                notesByName = mapOf(
+                    "Ghazi Abderrazzak" to "Rattaché à ES Hammam-Sousse (vérifié 2026 ; doublon USBG évité) • Stats à vérifier",
+                    "Fakhreddine Ouji" to "Rattaché à ES Hammam-Sousse (vérifié 2026 ; doublon USBG évité) • Stats à vérifier",
+                ),
+            ) +
+            // 16. PS Sakiet Eddaïer (36)
+            SampleDataProvider.buildClubPlayers(
+                clubName = "PS Sakiet Eddaïer",
+                clubCode = "PSSE",
+                colorHex = 0xFF1E88E5,
+                prefix = "psse",
+                gks = listOf(
+                    "Majdi Moncer" to 3.5,
+                    "Youssef Touj" to 2.5,
+                    "Abdelkader Chouaya" to 2.0,
+                ),
+                defs = listOf(
+                    "Amadou Ba" to 4.0,
+                    "Bationo Bertrand Ibrahima" to 4.0,
+                    "Mohamed Amine Naoui" to 3.0,
+                    "Wassim Attig" to 3.0,
+                    "Aymen Azzaza" to 3.0,
+                    "Abdelkarim Souki" to 3.0,
+                    "Hamdi Sellami" to 3.5,
+                    "Hamza Rebaii" to 3.5,
+                    "Dhiaa Matouki" to 3.0,
+                    "Chahir Douzi" to 3.0,
+                    "Seifeddine Krichene" to 3.0,
+                ),
+                mids = listOf(
+                    "Charfeddine Ouni" to 3.5,
+                    "Haroun Ben Ameur" to 3.5,
+                    "Mohamed Riadh Hentati" to 3.5,
+                    "Lassad Bouraoui" to 3.5,
+                    "Hedi Montassar" to 3.5,
+                    "Amine Njah" to 3.5,
+                    "Mossaab Laajili Trabelsi" to 3.5,
+                    "Frej Ajroudi" to 3.5,
+                    "Pape Ibrahima Diop" to 4.5,
+                    "Hichem Ben Mabrouk" to 3.5,
+                    "Achref Jaziri" to 3.5,
+                    "Alaa Jelassi" to 3.5,
+                ),
+                fwds = listOf(
+                    "Bahaeddine Mouelhi" to 4.0,
+                    "Mohamed Ali Omri" to 4.0,
+                    "Fadi Derguech" to 3.5,
+                    "Obinna Samuel" to 4.5,
+                    "Amir Jaouadi" to 3.5,
+                    "Zied Aloui" to 4.0,
+                    "Nacef Atoui" to 3.5,
+                    "Akram Bahloul" to 3.5,
+                    "Houssem Abouda" to 3.5,
+                    "Firas Ben Hassine" to 3.5,
+                ),
+                notesByName = mapOf(
+                    "Zied Aloui" to "À vérifier : orthographe proche de Zied Alaoui (CAB) • Prix fantasy estimé",
+                ),
+            )
+}

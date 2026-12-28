@@ -1,0 +1,154 @@
+import type { Club, Fixture, Formation, Position, StandingsRow, VerifiedGoalItem } from '../types';
+
+export const TOTAL_BUDGET_TND = 100_000_000;
+
+export const FORMATION_COUNTS: Record<Formation, Record<Position, number>> = {
+  '4-3-3': { GK: 1, DEF: 4, MID: 3, FWD: 3 },
+  '4-4-2': { GK: 1, DEF: 4, MID: 4, FWD: 2 },
+  '3-4-3': { GK: 1, DEF: 3, MID: 4, FWD: 3 },
+  '3-5-2': { GK: 1, DEF: 3, MID: 5, FWD: 2 },
+};
+
+export const POSITION_LABELS: Record<Position, string> = {
+  GK: 'Gardien',
+  DEF: 'Défenseur',
+  MID: 'Milieu',
+  FWD: 'Attaquant',
+};
+
+export const POSITION_COLORS: Record<Position, string> = {
+  GK: '#F0A93E',
+  DEF: '#4CA5F5',
+  MID: '#34C77B',
+  FWD: '#EF5A5A',
+};
+
+export function formatTndShort(amount: number): string {
+  const millions = amount / 1_000_000;
+  return `${Number.isInteger(millions) ? millions : millions.toFixed(1)}M TND`;
+}
+
+export function formatTndFull(amount: number): string {
+  return `${amount.toLocaleString('fr-FR')} TND`;
+}
+
+export function normalizeText(value: string): string {
+  return value
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
+export function computeStandings(clubs: Club[], fixtures: Fixture[]): StandingsRow[] {
+  const map = new Map<string, StandingsRow>();
+  for (const c of clubs) {
+    map.set(c.code, {
+      clubCode: c.code,
+      clubName: c.name,
+      logo: c.logo,
+      primaryColor: c.primaryColor,
+      played: 0,
+      won: 0,
+      drawn: 0,
+      lost: 0,
+      goalsFor: 0,
+      goalsAgainst: 0,
+      goalDiff: 0,
+      points: 0,
+    });
+  }
+
+  for (const fx of fixtures) {
+    if (fx.statusLabel !== 'Terminé' || fx.homeScore === null || fx.awayScore === null) continue;
+    const h = map.get(fx.homeCode);
+    const a = map.get(fx.awayCode);
+    if (!h || !a) continue;
+    h.played += 1;
+    a.played += 1;
+    h.goalsFor += fx.homeScore;
+    h.goalsAgainst += fx.awayScore;
+    a.goalsFor += fx.awayScore;
+    a.goalsAgainst += fx.homeScore;
+    if (fx.homeScore > fx.awayScore) {
+      h.won += 1;
+      h.points += 3;
+      a.lost += 1;
+    } else if (fx.homeScore < fx.awayScore) {
+      a.won += 1;
+      a.points += 3;
+      h.lost += 1;
+    } else {
+      h.drawn += 1;
+      a.drawn += 1;
+      h.points += 1;
+      a.points += 1;
+    }
+  }
+
+  const rows = Array.from(map.values()).map((r) => ({
+    ...r,
+    goalDiff: r.goalsFor - r.goalsAgainst,
+  }));
+
+  rows.sort(
+    (a, b) =>
+      b.points - a.points ||
+      b.goalDiff - a.goalDiff ||
+      b.goalsFor - a.goalsFor ||
+      a.clubName.localeCompare(b.clubName, 'fr')
+  );
+  return rows;
+}
+
+export function parseVerifiedGoalItems(summary: string): VerifiedGoalItem[] {
+  if (
+    !summary ||
+    summary.startsWith('Statistiques fantasy') ||
+    summary.startsWith('Phase retour')
+  ) {
+    return [];
+  }
+  const segments = summary
+    .split('•')
+    .map((s) => s.trim())
+    .filter((s) => s.includes(':') && !s.startsWith('Mi-temps'));
+  if (!segments.length) return [];
+
+  const result: VerifiedGoalItem[] = [];
+  const assistRegex = /\(\s*passe\s*:\s*([^)]+)\)/i;
+  const scorerRegex = /^(.+?)\s+(\d{1,3}(?:\+\d{1,2})?'(?:\s*(?:sp|csc))?)$/i;
+
+  for (const seg of segments) {
+    const colonIdx = seg.indexOf(':');
+    if (colonIdx === -1) continue;
+    const teamCode = seg.slice(0, colonIdx).trim();
+    const listPart = seg.slice(colonIdx + 1).trim();
+    if (/à confirmer|à vérifier/i.test(listPart)) continue;
+
+    for (const rawEntry of listPart.split(',').map((e) => e.trim()).filter(Boolean)) {
+      const assistMatch = rawEntry.match(assistRegex);
+      const assistName = assistMatch ? assistMatch[1].trim() || null : null;
+      const cleanEntry = assistMatch
+        ? rawEntry.replace(assistMatch[0], '').replace(/\s+/g, ' ').trim()
+        : rawEntry;
+      const match = cleanEntry.match(scorerRegex);
+      if (match) {
+        result.push({
+          teamCode,
+          scorerName: match[1].trim(),
+          minuteLabel: match[2].trim(),
+          assistName,
+        });
+      } else {
+        result.push({
+          teamCode,
+          scorerName: cleanEntry,
+          minuteLabel: null,
+          assistName,
+        });
+      }
+    }
+  }
+  return result;
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Fantasy Ligue Tunisienne",
+  "description": "Application mobile de fantasy football de la Ligue Tunisienne : composez votre équipe de 15 joueurs avec un budget de 100M TND, gérez vos transferts, votre capitaine, les classements, les journées et vos ligues privées entre amis.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

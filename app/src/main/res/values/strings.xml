@@ -1,0 +1,22 @@
+<resources>
+    <string name="app_name">Fantasy Ligue Tunisienne</string>
+    <string name="brand_subtitle">Édition Ligue 1 Pro</string>
+    <string name="demo_mode_badge">Mode démo • Données fictives</string>
+    <string name="home_nav_my_team">Mon équipe</string>
+    <string name="home_nav_players">Joueurs</string>
+    <string name="home_nav_leaderboard">Classement</string>
+    <string name="home_nav_matchweeks">Journées</string>
+    <string name="home_nav_transfers">Transferts</string>
+    <string name="home_nav_friends">Ligues</string>
+    <string name="budget_total_label">Budget total</string>
+    <string name="budget_remaining_label">Restant</string>
+    <string name="captain_badge">C</string>
+    <string name="cd_app_logo">Logo Fantasy Ligue Tunisienne</string>
+    <string name="cd_hero_stadium">Stade de football illuminé</string>
+    <string name="cd_league_trophy">Trophée des ligues privées</string>
+    <string name="cd_back">Retour</string>
+    <string name="cd_clear_search">Effacer la recherche</string>
+    <string name="cd_share_code">Partager le code d\'invitation</string>
+    <string name="cd_copy_code">Copier le code d\'invitation</string>
+    <string name="cd_close">Fermer</string>
+</resources>
