@@ -3,11 +3,14 @@ import {
   Calendar,
   ChevronRight,
   Download,
+  Newspaper,
   Radio,
   Settings,
   Shield,
   Trophy,
   Users,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import type { LiveSyncState, TabId, UserTeam } from '../types';
 import { formatTndShort } from '../utils/format';
@@ -18,6 +21,8 @@ interface HomePageProps {
   userTotalPoints: number;
   liveSync: LiveSyncState;
   canInstall: boolean;
+  musicEnabled: boolean;
+  onToggleMusic: () => void;
   onInstall: () => void;
   onNavigate: (tab: TabId) => void;
   onOpenSettings: () => void;
@@ -29,6 +34,8 @@ export function HomePage({
   userTotalPoints,
   liveSync,
   canInstall,
+  musicEnabled,
+  onToggleMusic,
   onInstall,
   onNavigate,
   onOpenSettings,
@@ -54,9 +61,20 @@ export function HomePage({
             </div>
           </div>
         </div>
-        <button className="icon-btn" onClick={onOpenSettings} aria-label="Paramètres audio">
-          <Settings size={20} />
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <button
+            className="icon-btn"
+            onClick={onToggleMusic}
+            aria-label={musicEnabled ? 'Désactiver la musique' : 'Activer la musique'}
+            title={musicEnabled ? 'Musique : ON' : 'Musique : OFF'}
+            style={{ color: musicEnabled ? 'var(--gold)' : 'var(--text-muted)' }}
+          >
+            {musicEnabled ? <Volume2 size={20} /> : <VolumeX size={20} />}
+          </button>
+          <button className="icon-btn" onClick={onOpenSettings} aria-label="Paramètres audio">
+            <Settings size={20} />
+          </button>
+        </div>
       </div>
 
       {/* Floodlit Stadium Hero */}
@@ -230,6 +248,47 @@ export function HomePage({
           <div style={{ fontSize: '0.73rem', color: 'var(--text-muted)', marginTop: 2 }}>Privées & amis</div>
         </button>
       </div>
+
+      <button
+        className="card card-interactive"
+        onClick={() => onNavigate('news')}
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 12,
+          borderColor: 'rgba(240,194,75,0.52)',
+          background:
+            'linear-gradient(100deg, rgba(41,73,120,0.88) 0%, rgba(18,35,64,0.95) 100%)',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+          <div
+            className="icon-medallion"
+            style={{
+              background: 'rgba(240,194,75,0.2)',
+              border: '1px solid rgba(240,194,75,0.5)',
+            }}
+          >
+            <Newspaper size={20} color="var(--gold)" />
+          </div>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontWeight: 800, fontSize: '0.94rem' }}>ACTUALITÉS LIGUE 1</div>
+            <div
+              style={{
+                fontSize: '0.74rem',
+                color: 'var(--text-muted)',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              Transferts, blessures, clubs &amp; Breaking News vérifiés
+            </div>
+          </div>
+        </div>
+        <ChevronRight size={19} color="var(--gold)" />
+      </button>
 
       <button
         className="btn btn-gold"

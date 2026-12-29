@@ -32,14 +32,19 @@ import com.example.data.model.MatchweeksTab
 import com.example.data.model.PlayersViewMode
 import com.example.data.model.Position
 import com.example.data.model.SortOption
+import com.example.data.model.SquadRules
 import com.example.data.repository.ActionResult
 import com.example.data.repository.FantasyRepository
 import com.example.data.repository.LocalFantasyRepository
 import com.example.data.repository.SyncLiveResult
+import com.example.auth.signOutWithCredentialClear
+import com.example.data.remote.CloudSyncOutcome
+import com.example.data.remote.FantasyCloudSyncRepository
 import com.example.notifications.GoalNotificationHelper
 import com.example.notifications.MatchweekNotificationHelper
 import com.example.notifications.NotificationPreferences
 import com.example.notifications.ReminderSettings
+import com.google.firebase.auth.FirebaseUser
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -112,6 +117,21 @@ data class FantasyUiState(
 
     val squadPlayerIds: Set<String>
         get() = squad.map { it.player.id }.toSet()
+
+    val clubDisplayCounts: List<Pair<String, Int>>
+        get() = squad
+            .groupBy { SquadRules.normalizeClubKey(it.player.clubCode) }
+            .values
+            .map { group -> group.first().player.clubCode to group.size }
+            .sortedWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { it.first })
+
+    fun clubCountFor(clubCode: String): Int {
+        val key = SquadRules.normalizeClubKey(clubCode)
+        return squad.count { SquadRules.normalizeClubKey(it.player.clubCode) == key }
+    }
+
+    val overLimitClubs: List<Pair<String, Int>>
+        get() = clubDisplayCounts.filter { it.second > SquadRules.MAX_PLAYERS_PER_CLUB }
 
     val teamValueTnd: Long
         get() = squad.sumOf { it.player.priceTnd ?: 0L }
@@ -205,9 +225,17 @@ private data class FilterState(
 )
 
 class FantasyViewModel(application: Application) : AndroidViewModel(application) {
-    private val repository: FantasyRepository = LocalFantasyRepository(
-        FantasyDatabase.getInstance(application),
-    )
+    private val database: FantasyDatabase = FantasyDatabase.getInstance(application)
+    private val repository: FantasyRepository = LocalFantasyRepository(database)
+    private val cloudSyncRepository: FantasyCloudSyncRepository =
+        FantasyCloudSyncRepository.create(application, database)
+
+    private var activeUserId: String? = null
+    private val _isCloudSyncing = MutableStateFlow(false)
+    val isCloudSyncing: StateFlow<Boolean> = _isCloudSyncing.asStateFlow()
+
+    private val _cloudSyncStatus = MutableStateFlow<String?>(null)
+    val cloudSyncStatus: StateFlow<String?> = _cloudSyncStatus.asStateFlow()
 
     private val _filters = MutableStateFlow(FilterState())
     private val _reminderSettings = MutableStateFlow(NotificationPreferences.load(application))
@@ -546,12 +574,6 @@ class FantasyViewModel(application: Application) : AndroidViewModel(application)
         _filters.value = _filters.value.copy(transferOutPlayerId = playerId)
     }
 
-    fun updatePlayerPrice(playerId: String, priceTnd: Long?) {
-        viewModelScope.launch {
-            handleResult(repository.updatePlayerPrice(playerId, priceTnd))
-        }
-    }
-
     fun addClubPlayer(
         club: ClubEntity,
         name: String,
@@ -563,16 +585,91 @@ class FantasyViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun onUserAuthenticated(user: FirebaseUser) {
+        if (activeUserId == user.uid) return
+        activeUserId = user.uid
+        viewModelScope.launch {
+            _isCloudSyncing.value = true
+            _cloudSyncStatus.value = "Synchronisation avec le cloud…"
+            repository.initializeSampleDataIfNeeded()
+            when (val outcome = cloudSyncRepository.syncOnLogin(user)) {
+                is CloudSyncOutcome.RestoredFromCloud -> {
+                    _cloudSyncStatus.value = "Synchronisé • Compte restauré"
+                    emitToast("Équipe « ${outcome.teamName} » restaurée depuis le cloud.")
+                }
+                is CloudSyncOutcome.MigratedLocalToCloud -> {
+                    _cloudSyncStatus.value = "Synchronisé • Sauvegarde active"
+                    if (outcome.usedExistingLocal) {
+                        emitToast("Données locales migrées vers votre compte Google.")
+                    } else {
+                        emitToast("Compte cloud initialisé pour ${outcome.teamName}.")
+                    }
+                }
+                is CloudSyncOutcome.Failed -> {
+                    _cloudSyncStatus.value = "Mode hors ligne • Nouvelle tentative au prochain changement"
+                    emitToast(outcome.messageFr)
+                }
+            }
+            _isCloudSyncing.value = false
+        }
+    }
+
+    fun signOut() {
+        val context = getApplication<Application>()
+        activeUserId = null
+        _cloudSyncStatus.value = null
+        viewModelScope.launch {
+            signOutWithCredentialClear(context)
+        }
+    }
+
+    private fun pushTeamInBackground() {
+        val uid = activeUserId ?: return
+        viewModelScope.launch {
+            val res = cloudSyncRepository.pushTeamState(uid)
+            _cloudSyncStatus.value = if (res.isSuccess) {
+                "Sauvegardé dans le cloud"
+            } else {
+                "Sauvegarde locale • Sync cloud en attente"
+            }
+        }
+    }
+
+    private fun pushLatestTransferInBackground() {
+        val uid = activeUserId ?: return
+        viewModelScope.launch {
+            val latest = database.teamDao().getTransferLogsOnce().firstOrNull()
+            if (latest != null) {
+                cloudSyncRepository.pushTransferLog(uid, latest)
+            }
+        }
+    }
+
+    private fun pushAllLeaguesInBackground() {
+        val uid = activeUserId ?: return
+        viewModelScope.launch {
+            val leagues = database.leagueDao().getPrivateLeaguesOnce()
+            leagues.forEach { league ->
+                val members = database.leagueDao().getMembersForLeague(league.id)
+                cloudSyncRepository.pushLeague(uid, league, members)
+            }
+        }
+    }
+
     fun selectFormation(formation: Formation) {
         viewModelScope.launch {
             _filters.value = _filters.value.copy(swapPendingPlayerId = null)
-            handleResult(repository.selectFormation(formation))
+            val res = repository.selectFormation(formation)
+            if (res is ActionResult.Success) pushTeamInBackground()
+            handleResult(res)
         }
     }
 
     fun setCaptain(playerId: String) {
         viewModelScope.launch {
-            handleResult(repository.setCaptain(playerId))
+            val res = repository.setCaptain(playerId)
+            if (res is ActionResult.Success) pushTeamInBackground()
+            handleResult(res)
         }
     }
 
@@ -587,6 +684,7 @@ class FantasyViewModel(application: Application) : AndroidViewModel(application)
             viewModelScope.launch {
                 val res = repository.swapStarterAndBench(pending, playerId)
                 _filters.value = _filters.value.copy(swapPendingPlayerId = null)
+                if (res is ActionResult.Success) pushTeamInBackground()
                 handleResult(res)
             }
         }
@@ -601,6 +699,8 @@ class FantasyViewModel(application: Application) : AndroidViewModel(application)
             val res = repository.executeTransfer(outPlayerId, inPlayerId)
             if (res is ActionResult.Success) {
                 _filters.value = _filters.value.copy(transferOutPlayerId = null)
+                pushTeamInBackground()
+                pushLatestTransferInBackground()
             }
             handleResult(res)
         }
@@ -608,19 +708,28 @@ class FantasyViewModel(application: Application) : AndroidViewModel(application)
 
     fun updateTeamName(name: String) {
         viewModelScope.launch {
-            handleResult(repository.updateTeamName(name))
+            val res = repository.updateTeamName(name)
+            if (res is ActionResult.Success) {
+                pushTeamInBackground()
+                pushAllLeaguesInBackground()
+            }
+            handleResult(res)
         }
     }
 
     fun createPrivateLeague(name: String) {
         viewModelScope.launch {
-            handleResult(repository.createPrivateLeague(name))
+            val res = repository.createPrivateLeague(name)
+            if (res is ActionResult.Success) pushAllLeaguesInBackground()
+            handleResult(res)
         }
     }
 
     fun joinLeagueByCode(code: String) {
         viewModelScope.launch {
-            handleResult(repository.joinLeagueByCode(code))
+            val res = repository.joinLeagueByCode(code)
+            if (res is ActionResult.Success) pushAllLeaguesInBackground()
+            handleResult(res)
         }
     }
 
@@ -630,7 +739,9 @@ class FantasyViewModel(application: Application) : AndroidViewModel(application)
                 swapPendingPlayerId = null,
                 transferOutPlayerId = null,
             )
-            handleResult(repository.resetDemoTeam())
+            val res = repository.resetDemoTeam()
+            if (res is ActionResult.Success) pushTeamInBackground()
+            handleResult(res)
         }
     }
 

@@ -11,14 +11,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.SyncAlt
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -26,21 +24,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.data.local.PlayerEntity
 import com.example.data.model.BudgetFormatter
@@ -63,14 +54,12 @@ fun PlayerDetailSheet(
     isStarter: Boolean,
     isCaptain: Boolean,
     onDismiss: () -> Unit,
-    onEditPrice: ((Long?) -> Unit)? = null,
     onSetCaptain: (() -> Unit)? = null,
     onStartSwap: (() -> Unit)? = null,
     onTransferPlayer: (() -> Unit)? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val pos = Position.fromName(player.position)
-    var showPriceDialog by remember { mutableStateOf(false) }
 
     val pointsText = player.fantasyPoints?.let {
         if (isCaptain) "${it * 2} pts" else "$it pts"
@@ -193,27 +182,30 @@ fun PlayerDetailSheet(
                 )
             }
 
-            // Editable Price action
-            if (onEditPrice != null) {
-                OutlinedButton(
-                    onClick = { showPriceDialog = true },
-                    border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.7f)),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("sheet_edit_price_button"),
+            // Fixed official price indicator (read-only)
+            Surface(
+                color = NavyDeep.copy(alpha = 0.55f),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, BorderSubtle.copy(alpha = 0.6f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("sheet_fixed_price_notice"),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                 ) {
-                    Icon(Icons.Rounded.Edit, contentDescription = null, tint = GoldAccent, modifier = Modifier.size(18.dp))
+                    Icon(
+                        Icons.Rounded.Lock,
+                        contentDescription = null,
+                        tint = GoldAccent,
+                        modifier = Modifier.size(16.dp),
+                    )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = if (player.priceTnd == null) {
-                            "Définir le prix (TND)"
-                        } else {
-                            "Modifier le prix (${BudgetFormatter.formatFullTnd(player.priceTnd)})"
-                        },
-                        color = GoldAccent,
-                        fontWeight = FontWeight.SemiBold,
+                        text = "Prix officiel fixe (administrateur uniquement)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextMuted,
                     )
                 }
             }
@@ -286,7 +278,7 @@ fun PlayerDetailSheet(
                                 Icon(Icons.Rounded.SwapHoriz, contentDescription = null, tint = GoldAccent, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = if (isStarter) "Remplacer" else "Titulariser",
+                                    text = if (isStarter) "Échanger" else "Titulariser",
                                     color = GoldAccent,
                                     maxLines = 1,
                                 )
@@ -311,7 +303,7 @@ fun PlayerDetailSheet(
                             ) {
                                 Icon(Icons.Rounded.SyncAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Transférer", maxLines = 1)
+                                Text("Replace Player", maxLines = 1)
                             }
                         }
                     }
@@ -338,72 +330,6 @@ fun PlayerDetailSheet(
                 }
             }
         }
-    }
-
-    if (showPriceDialog && onEditPrice != null) {
-        var priceInput by remember {
-            mutableStateOf(player.priceTnd?.toString() ?: "")
-        }
-        AlertDialog(
-            onDismissRequest = { showPriceDialog = false },
-            containerColor = NavySurface,
-            titleContentColor = TextWhite,
-            textContentColor = TextMuted,
-            title = { Text("Prix de ${player.name}") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "Saisissez le prix en TND (ex. 6500000 pour 6,5 M TND). Laissez vide pour « À vérifier ».",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    OutlinedTextField(
-                        value = priceInput,
-                        onValueChange = { raw ->
-                            priceInput = raw.filter { it.isDigit() }
-                        },
-                        label = { Text("Prix en TND") },
-                        placeholder = { Text("Ex. 5000000") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("edit_price_input"),
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val parsed = priceInput.trim().toLongOrNull()
-                        onEditPrice(parsed)
-                        showPriceDialog = false
-                        onDismiss()
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = GoldAccent, contentColor = NavyDeep),
-                    modifier = Modifier.testTag("edit_price_confirm_button"),
-                ) {
-                    Text("Enregistrer", fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                Row {
-                    if (player.priceTnd != null) {
-                        TextButton(
-                            onClick = {
-                                onEditPrice(null)
-                                showPriceDialog = false
-                                onDismiss()
-                            },
-                        ) {
-                            Text("À vérifier", color = GoldAccent)
-                        }
-                    }
-                    TextButton(onClick = { showPriceDialog = false }) {
-                        Text("Annuler", color = TextMuted)
-                    }
-                }
-            },
-        )
     }
 }
 

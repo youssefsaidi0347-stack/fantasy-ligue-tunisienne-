@@ -1,6 +1,55 @@
-import type { Club, Fixture, Formation, Position, StandingsRow, VerifiedGoalItem } from '../types';
+import type { Club, Fixture, Formation, Player, Position, StandingsRow, VerifiedGoalItem } from '../types';
 
 export const TOTAL_BUDGET_TND = 100_000_000;
+export const MAX_PLAYERS_PER_CLUB = 3;
+export const MAX_CLUB_ERROR_MESSAGE = 'Maximum 3 players allowed from the same club.';
+
+export function normalizeClubKey(clubCode: string): string {
+  return clubCode.trim().toLowerCase();
+}
+
+export function getSquadClubCounts(
+  members: Array<{ playerId: string }>,
+  playersById: Map<string, Player>,
+  excludePlayerId?: string | null
+): Map<string, { code: string; count: number }> {
+  const counts = new Map<string, { code: string; count: number }>();
+  for (const m of members) {
+    if (excludePlayerId && m.playerId === excludePlayerId) continue;
+    const p = playersById.get(m.playerId);
+    if (!p) continue;
+    const key = normalizeClubKey(p.clubCode);
+    const existing = counts.get(key);
+    if (existing) existing.count += 1;
+    else counts.set(key, { code: p.clubCode, count: 1 });
+  }
+  return counts;
+}
+
+export function countClubPlayersInSquad(
+  members: Array<{ playerId: string }>,
+  playersById: Map<string, Player>,
+  clubCode: string,
+  excludePlayerId?: string | null
+): number {
+  const key = normalizeClubKey(clubCode);
+  return getSquadClubCounts(members, playersById, excludePlayerId).get(key)?.count ?? 0;
+}
+
+export function wouldExceedClubLimit(
+  members: Array<{ playerId: string }>,
+  playersById: Map<string, Player>,
+  incomingPlayer: Player,
+  outgoingPlayerId?: string | null
+): boolean {
+  const countWithoutOutgoing = countClubPlayersInSquad(
+    members,
+    playersById,
+    incomingPlayer.clubCode,
+    outgoingPlayerId
+  );
+  return countWithoutOutgoing + 1 > MAX_PLAYERS_PER_CLUB;
+}
 
 export const FORMATION_COUNTS: Record<Formation, Record<Position, number>> = {
   '4-3-3': { GK: 1, DEF: 4, MID: 3, FWD: 3 },

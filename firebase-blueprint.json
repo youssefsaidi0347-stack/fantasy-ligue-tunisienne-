@@ -1,0 +1,114 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user account profile (private to owner).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID matching the document path." },
+        "email": { "type": "string", "description": "User email from Google Sign-In (optional)." },
+        "displayName": { "type": "string", "description": "Display name shown in manager profile." },
+        "photoUrl": { "type": "string", "description": "Optional Google avatar URL." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp() on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp() on update." }
+      },
+      "required": ["userId", "displayName", "createdAt", "updatedAt"]
+    },
+    "UserFantasyTeam": {
+      "title": "UserFantasyTeam",
+      "description": "User's persistent Fantasy Ligue Tunisienne squad, budget, formation, captain, and points synced across Android and Web.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID owning this team." },
+        "teamName": { "type": "string", "description": "Fantasy team name." },
+        "managerName": { "type": "string", "description": "Manager name." },
+        "formation": { "type": "string", "enum": ["4-3-3", "4-4-2", "3-4-3", "3-5-2"] },
+        "budgetTotalTnd": { "type": "integer", "description": "Total squad budget in TND." },
+        "freeTransfersRemaining": { "type": "integer", "description": "Remaining free transfers." },
+        "captainPlayerId": { "type": "string", "description": "Captain player ID." },
+        "viceCaptainPlayerId": { "type": "string", "description": "Optional vice-captain player ID." },
+        "weeklyPoints": { "type": "integer", "description": "Weekly fantasy points." },
+        "totalPoints": { "type": "integer", "description": "Total season fantasy points." },
+        "members": { "type": "array", "description": "Up to 15 squad member maps: { playerId, isStarter, slotOrder }." },
+        "migratedFromLocal": { "type": "boolean", "description": "Optional flag indicating initial local migration." },
+        "schemaVersion": { "type": "integer", "description": "Schema version for safe forward migrations." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "userId",
+        "teamName",
+        "managerName",
+        "formation",
+        "budgetTotalTnd",
+        "freeTransfersRemaining",
+        "captainPlayerId",
+        "weeklyPoints",
+        "totalPoints",
+        "members",
+        "schemaVersion",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserTransferRecord": {
+      "title": "UserTransferRecord",
+      "description": "Immutable record of a completed player transfer/replacement.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "outPlayerId": { "type": "string" },
+        "outPlayerName": { "type": "string" },
+        "inPlayerId": { "type": "string" },
+        "inPlayerName": { "type": "string" },
+        "priceDeltaTnd": { "type": "integer" },
+        "matchweekNumber": { "type": "integer" },
+        "timestampMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "outPlayerId",
+        "outPlayerName",
+        "inPlayerId",
+        "inPlayerName",
+        "matchweekNumber",
+        "timestampMillis",
+        "createdAt"
+      ]
+    },
+    "UserPrivateLeague": {
+      "title": "UserPrivateLeague",
+      "description": "Private league created or joined by the user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "inviteCode": { "type": "string" },
+        "adminName": { "type": "string" },
+        "members": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "inviteCode", "adminName", "members", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only user profile document storing Google account metadata."
+    },
+    "/users/{userId}/fantasy/{docId}": {
+      "schema": { "$ref": "#/entities/UserFantasyTeam" },
+      "description": "Owner-only fantasy team document (docId = 'team')."
+    },
+    "/users/{userId}/transfers/{transferId}": {
+      "schema": { "$ref": "#/entities/UserTransferRecord" },
+      "description": "Owner-only transfer and player replacement history."
+    },
+    "/users/{userId}/leagues/{leagueId}": {
+      "schema": { "$ref": "#/entities/UserPrivateLeague" },
+      "description": "Owner-only private leagues synced across devices."
+    }
+  }
+}

@@ -50,8 +50,10 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -59,11 +61,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -73,14 +79,27 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.R
 import com.example.audio.MusicPlaybackState
+import com.example.auth.authStateFlow
 import com.example.data.model.MatchweeksTab
+import com.example.ui.components.AdminVersionConfigSheet
 import com.example.ui.components.ReminderSettingsSheet
 import com.example.ui.components.SettingsSheet
+import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.FriendsLeaguesScreen
+import com.example.ui.screens.MandatoryUpdateScreen
+import com.example.update.AppVersionConfig
+import com.example.update.AppVersionManager
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.auth
+import com.example.news.NewsFetchResult
+import com.example.news.NewsRepository
+import com.example.notifications.NewsNotificationHelper
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LeaderboardScreen
 import com.example.ui.screens.MatchweeksScreen
 import com.example.ui.screens.MyTeamScreen
+import com.example.ui.screens.NewsScreen
 import com.example.ui.screens.PlayersScreen
 import com.example.ui.screens.TransfersScreen
 import com.example.ui.theme.GoldAccent
@@ -101,6 +120,7 @@ object Routes {
     const val MATCHWEEKS = "matchweeks"
     const val TRANSFERS = "transfers"
     const val FRIENDS = "friends"
+    const val NEWS = "news"
 }
 
 private data class NavTab(
@@ -119,8 +139,82 @@ private val primaryTabs = listOf(
 )
 
 @Composable
-fun FantasyApp(
-    viewModel: FantasyViewModel = viewModel(),
+fun FantasyApp() {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val coroutineScope = rememberCoroutineScope()
+
+    val versionFlow = remember(context) { AppVersionManager.observeVersionConfig(context.applicationContext) }
+    val liveVersionConfig by versionFlow.collectAsStateWithLifecycle(initialValue = null)
+    var manualVersionConfig by remember { mutableStateOf<AppVersionConfig?>(null) }
+    var isCheckingVersion by remember { mutableStateOf(false) }
+
+    val effectiveVersionConfig = manualVersionConfig ?: liveVersionConfig
+
+    fun recheckVersion() {
+        if (isCheckingVersion) return
+        isCheckingVersion = true
+        coroutineScope.launch {
+            try {
+                manualVersionConfig = AppVersionManager.fetchVersionConfigOnce(context.applicationContext)
+            } finally {
+                isCheckingVersion = false
+            }
+        }
+    }
+
+    // Re-check whenever app returns to foreground (e.g. after returning from update link)
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                recheckVersion()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(liveVersionConfig) {
+        if (liveVersionConfig != null) {
+            manualVersionConfig = liveVersionConfig
+        }
+    }
+
+    val updateRequired = AppVersionManager.isUpdateRequired(config = effectiveVersionConfig)
+
+    if (updateRequired && effectiveVersionConfig != null) {
+        MandatoryUpdateScreen(
+            config = effectiveVersionConfig,
+            isChecking = isCheckingVersion,
+            onRecheck = { recheckVersion() },
+        )
+        return
+    }
+
+    val authFlow = remember { Firebase.auth.authStateFlow() }
+    val currentUser by authFlow.collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
+
+    val signedInUser = currentUser
+    if (signedInUser == null) {
+        AuthScreen()
+    } else {
+        key(signedInUser.uid) {
+            AuthenticatedFantasyApp(
+                currentUser = signedInUser,
+                currentVersionConfig = effectiveVersionConfig,
+                onVersionConfigSaved = { manualVersionConfig = it },
+                viewModel = viewModel(key = signedInUser.uid),
+            )
+        }
+    }
+}
+
+@Composable
+private fun AuthenticatedFantasyApp(
+    currentUser: FirebaseUser,
+    currentVersionConfig: AppVersionConfig?,
+    onVersionConfigSaved: (AppVersionConfig) -> Unit,
+    viewModel: FantasyViewModel,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val clubEntities by viewModel.clubEntities.collectAsStateWithLifecycle()
@@ -128,15 +222,29 @@ fun FantasyApp(
     val audioSourceLabel by viewModel.audioSourceLabel.collectAsStateWithLifecycle()
     val musicPlaybackState by viewModel.musicPlaybackState.collectAsStateWithLifecycle()
     val liveSyncState by viewModel.liveSyncState.collectAsStateWithLifecycle()
+    val cloudSyncStatus by viewModel.cloudSyncStatus.collectAsStateWithLifecycle()
+    val isCloudSyncing by viewModel.isCloudSyncing.collectAsStateWithLifecycle()
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     var showReminderSheet by remember { mutableStateOf(false) }
     var showSettingsSheet by remember { mutableStateOf(false) }
+    var showAdminVersionSheet by remember { mutableStateOf(false) }
+
+    val appContext = LocalContext.current.applicationContext
+    LaunchedEffect(currentUser.uid) {
+        viewModel.onUserAuthenticated(currentUser)
+        NewsNotificationHelper.ensureChannel(appContext)
+        when (val res = NewsRepository.fetchNews(appContext, forceRefresh = false)) {
+            is NewsFetchResult.Success -> NewsNotificationHelper.notifyImportantNewsIfNew(appContext, res.articles)
+            is NewsFetchResult.Error -> Unit
+        }
+    }
 
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: Routes.HOME
-    val isSecondaryRoute = currentRoute == Routes.TRANSFERS || currentRoute == Routes.FRIENDS
+    val isSecondaryRoute =
+        currentRoute == Routes.TRANSFERS || currentRoute == Routes.FRIENDS || currentRoute == Routes.NEWS
 
     LaunchedEffect(Unit) {
         viewModel.toastEvents.collect { msg ->
@@ -263,7 +371,7 @@ fun FantasyApp(
                     contentAlignment = Alignment.TopCenter,
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    if (state.isLoading) {
+                    if (state.isLoading || isCloudSyncing) {
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier.fillMaxSize(),
@@ -272,7 +380,11 @@ fun FantasyApp(
                                 CircularProgressIndicator(color = GoldAccent)
                                 Spacer(modifier = Modifier.height(12.dp))
                                 Text(
-                                    text = "Chargement de Fantasy Ligue Tunisienne…",
+                                    text = if (isCloudSyncing) {
+                                        "Restauration de votre compte cloud…"
+                                    } else {
+                                        "Chargement de Fantasy Ligue Tunisienne…"
+                                    },
                                     color = TextMuted,
                                     style = MaterialTheme.typography.bodyMedium,
                                 )
@@ -308,10 +420,10 @@ fun FantasyApp(
                                         }
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Text(
-                                            text = if (currentRoute == Routes.TRANSFERS) {
-                                                "Marché des transferts"
-                                            } else {
-                                                "Ligues privées entre amis"
+                                            text = when (currentRoute) {
+                                                Routes.TRANSFERS -> "Marché des transferts"
+                                                Routes.NEWS -> "Actualités Ligue 1"
+                                                else -> "Ligues privées entre amis"
                                             },
                                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                             color = TextWhite,
@@ -391,6 +503,7 @@ fun FantasyApp(
                                         onNavigateMatchweeks = { navigateTopLevel(Routes.MATCHWEEKS) },
                                         onNavigateTransfers = { navController.navigate(Routes.TRANSFERS) },
                                         onNavigateFriends = { navController.navigate(Routes.FRIENDS) },
+                                        onNavigateNews = { navController.navigate(Routes.NEWS) },
                                         onOpenReminders = {
                                             viewModel.refreshNotificationPermission()
                                             showReminderSheet = true
@@ -407,7 +520,6 @@ fun FantasyApp(
                                         state = state,
                                         onSelectFormation = viewModel::selectFormation,
                                         onSetCaptain = viewModel::setCaptain,
-                                        onEditPrice = viewModel::updatePlayerPrice,
                                         onSwapPlayerTap = viewModel::startOrCompleteSwap,
                                         onCancelSwap = viewModel::cancelSwap,
                                         onOpenTransferForPlayer = { playerId ->
@@ -436,7 +548,6 @@ fun FantasyApp(
                                         onSelectClub = viewModel::selectClubFilter,
                                         onSelectSort = viewModel::selectSortOption,
                                         onSelectViewMode = viewModel::selectPlayersViewMode,
-                                        onEditPrice = viewModel::updatePlayerPrice,
                                         onAddClubPlayer = viewModel::addClubPlayer,
                                         onSetCaptain = viewModel::setCaptain,
                                         onTransferPlayer = { playerId ->
@@ -495,6 +606,17 @@ fun FantasyApp(
                                         },
                                     )
                                 }
+
+                                composable(Routes.NEWS) {
+                                    NewsScreen(
+                                        userEmail = currentUser.email,
+                                        onShowMessage = { msg ->
+                                            coroutineScope.launch {
+                                                snackbarHostState.showSnackbar(msg)
+                                            }
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
@@ -530,7 +652,26 @@ fun FantasyApp(
                 viewModel.refreshNotificationPermission()
                 showReminderSheet = true
             },
+            userDisplayName = currentUser.displayName,
+            userEmail = currentUser.email,
+            cloudSyncStatus = cloudSyncStatus,
+            isAdmin = AppVersionManager.isAdminEmail(currentUser.email),
+            onOpenVersionAdmin = { showAdminVersionSheet = true },
+            onSignOut = viewModel::signOut,
             onDismiss = { showSettingsSheet = false },
+        )
+    }
+
+    if (showAdminVersionSheet && AppVersionManager.isAdminEmail(currentUser.email)) {
+        AdminVersionConfigSheet(
+            currentConfig = currentVersionConfig,
+            onSaved = { saved ->
+                onVersionConfigSaved(saved)
+                coroutineScope.launch {
+                    snackbarHostState.showSnackbar("Configuration de mise à jour publiée.")
+                }
+            },
+            onDismiss = { showAdminVersionSheet = false },
         )
     }
 }

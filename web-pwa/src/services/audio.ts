@@ -3,21 +3,50 @@ import type { AudioPlaybackStatus, AudioPrefs } from '../types';
 const FADE_MS = 850;
 const FADE_STEPS = 18;
 
+export const BUNDLED_AUDIO_FILENAME = 'football_soccer_stadium.mp3';
+export const BUNDLED_AUDIO_TITLE = 'Football Soccer Stadium Background Music';
+
 /**
  * Gestionnaire singleton audio Web (HTMLAudioElement).
- * - Utilise uniquement le fichier MP3 importé par l'utilisateur ou /audio/football_soccer_stadium.mp3
- *   s'il est ajouté au dossier public/audio/.
- * - Ne simule jamais de lecture et ne remplace pas la musique.
- * - Reste actif pendant toute la navigation SPA sans relancer la piste.
- * - Si Chrome bloque la lecture automatique, passe à l'état "blocked" afin d'afficher « Activer la musique ».
+ * - Utilise uniquement le fichier MP3 réel importé par l'utilisateur ou
+ *   `${BASE_URL}audio/football_soccer_stadium.mp3` lorsqu'il est présent dans public/audio/.
+ * - Vérifie le Content-Type réel (n'accepte jamais une page HTML de fallback SPA).
+ * - Empêche toute lecture en double (instance unique + verrou d'initialisation).
+ * - Continue pendant toute la navigation SPA sans relancer la piste.
+ * - Gère le blocage autoplay Chrome/Android via le bouton « Activer la musique »
+ *   et un déverrouillage unique au premier geste utilisateur.
  */
 class StadiumAudioController {
   private audio: HTMLAudioElement | null = null;
   private fadeTimer: number | null = null;
   private objectUrl: string | null = null;
   private targetVolume = 0.65;
+  private enabled = true;
   private status: AudioPlaybackStatus = 'missing';
   private listeners = new Set<(s: AudioPlaybackStatus) => void>();
+  private initPromise: Promise<void> | null = null;
+  private unlockBound = false;
+
+  private readonly handleFirstGesture = () => {
+    this.removeUnlockListeners();
+    if (this.enabled && this.hasSource() && this.audio?.paused) {
+      void this.playWithFade();
+    }
+  };
+
+  private attachUnlockListeners() {
+    if (this.unlockBound || typeof window === 'undefined') return;
+    this.unlockBound = true;
+    window.addEventListener('pointerdown', this.handleFirstGesture, { passive: true, once: true });
+    window.addEventListener('keydown', this.handleFirstGesture, { passive: true, once: true });
+  }
+
+  private removeUnlockListeners() {
+    if (!this.unlockBound || typeof window === 'undefined') return;
+    this.unlockBound = false;
+    window.removeEventListener('pointerdown', this.handleFirstGesture);
+    window.removeEventListener('keydown', this.handleFirstGesture);
+  }
 
   subscribe(fn: (s: AudioPlaybackStatus) => void) {
     this.listeners.add(fn);
@@ -29,6 +58,11 @@ class StadiumAudioController {
 
   private emit(s: AudioPlaybackStatus) {
     this.status = s;
+    if (s === 'blocked' && this.enabled) {
+      this.attachUnlockListeners();
+    } else if (s === 'playing' || s === 'disabled' || s === 'missing') {
+      this.removeUnlockListeners();
+    }
     this.listeners.forEach((fn) => fn(s));
   }
 
@@ -45,31 +79,65 @@ class StadiumAudioController {
       URL.revokeObjectURL(this.objectUrl);
     }
     this.objectUrl = URL.createObjectURL(file);
-    this.ensureElement(this.objectUrl);
+    this.enabled = prefs.enabled;
     this.targetVolume = Math.min(1, Math.max(0, prefs.volumePercent / 100));
+    this.ensureElement(this.objectUrl);
     if (prefs.enabled) {
       void this.playWithFade();
     } else {
-      this.emit('disabled');
+      this.pauseWithFade(true);
     }
   }
 
-  async checkBundledAndStart(prefs: AudioPrefs) {
+  checkBundledAndStart(prefs: AudioPrefs): Promise<void> {
+    this.enabled = prefs.enabled;
     this.targetVolume = Math.min(1, Math.max(0, prefs.volumePercent / 100));
-    if (!this.audio) {
-      try {
-        const audioUrl = `${import.meta.env.BASE_URL}audio/football_soccer_stadium.mp3`;
-        const res = await fetch(audioUrl, { method: 'HEAD' });
-        if (!res.ok) {
-          this.emit('missing');
-          return;
-        }
-        this.ensureElement(audioUrl);
-      } catch {
+    if (this.initPromise) {
+      return this.initPromise;
+    }
+    this.initPromise = this.runBundledCheck(prefs).finally(() => {
+      this.initPromise = null;
+    });
+    return this.initPromise;
+  }
+
+  private async runBundledCheck(prefs: AudioPrefs) {
+    // Never restart or overwrite an already loaded track
+    if (this.hasSource()) {
+      if (!prefs.enabled) {
+        this.emit('disabled');
+        return;
+      }
+      if (this.audio && !this.audio.paused) {
+        this.audio.volume = this.targetVolume;
+        this.emit('playing');
+        return;
+      }
+      await this.playWithFade();
+      return;
+    }
+
+    try {
+      const audioUrl = `${import.meta.env.BASE_URL}audio/${BUNDLED_AUDIO_FILENAME}`;
+      const res = await fetch(audioUrl, { method: 'HEAD' });
+      const contentType = (res.headers.get('content-type') || '').toLowerCase();
+      const isValidAudio =
+        res.ok &&
+        !contentType.includes('text/html') &&
+        (contentType.includes('audio/') ||
+          contentType.includes('application/octet-stream') ||
+          contentType === '');
+
+      if (!isValidAudio) {
         this.emit('missing');
         return;
       }
+      this.ensureElement(audioUrl);
+    } catch {
+      this.emit('missing');
+      return;
     }
+
     if (!prefs.enabled) {
       this.emit('disabled');
       return;
@@ -79,13 +147,18 @@ class StadiumAudioController {
 
   private ensureElement(src: string) {
     if (!this.audio) {
-      this.audio = new Audio();
-      this.audio.loop = true;
-      this.audio.preload = 'auto';
-      this.audio.addEventListener('error', () => this.emit('error'));
+      const el = new Audio();
+      el.loop = true;
+      el.preload = 'auto';
+      el.setAttribute('playsinline', '');
+      el.addEventListener('error', () => this.emit('error'));
+      el.addEventListener('playing', () => this.emit('playing'));
+      this.audio = el;
     }
-    if (this.audio.src !== src) {
-      this.audio.src = src;
+    // Resolve relative URLs before comparing to avoid reloading the same track
+    const resolved = new URL(src, window.location.href).href;
+    if (this.audio.src !== resolved) {
+      this.audio.src = resolved;
     }
   }
 
@@ -105,6 +178,7 @@ class StadiumAudioController {
   }
 
   async playWithFade() {
+    this.enabled = true;
     if (!this.audio || !this.audio.src) {
       this.emit('missing');
       return;
@@ -122,7 +196,7 @@ class StadiumAudioController {
       let step = 0;
       this.fadeTimer = window.setInterval(() => {
         step += 1;
-        if (!this.audio) {
+        if (!this.audio || this.audio.paused) {
           this.clearFade();
           return;
         }
@@ -143,8 +217,12 @@ class StadiumAudioController {
   }
 
   pauseWithFade(markDisabled = false) {
+    if (markDisabled) {
+      this.enabled = false;
+      this.removeUnlockListeners();
+    }
     if (!this.audio || !this.audio.src) {
-      this.emit('missing');
+      this.emit(markDisabled ? 'disabled' : 'missing');
       return;
     }
     this.clearFade();

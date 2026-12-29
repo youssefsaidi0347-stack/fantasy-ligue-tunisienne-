@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fantasy-l1-tn-v4';
+const CACHE_NAME = 'fantasy-l1-tn-v6';
 const BASE = '/fantasy-ligue-tunisienne-/';
 const APP_SHELL = [
   BASE,
@@ -44,6 +44,12 @@ self.addEventListener('install', (event) => {
   self.skipWaiting();
 });
 
+self.addEventListener('message', (event) => {
+  if (event.data === 'SKIP_WAITING' || event.data?.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
+});
+
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
@@ -82,13 +88,22 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Audio files with HTTP Range requests must go straight to network for Chrome Android playback
+  if (url.origin === self.location.origin && (url.pathname.endsWith('.mp3') || request.headers.has('range'))) {
+    event.respondWith(
+      fetch(request).then((response) => response).catch(() => caches.match(request))
+    );
+    return;
+  }
+
   // Static assets, logos, icons, images, JS/CSS bundles: cache-first with background refresh
   if (url.origin === self.location.origin) {
     event.respondWith(
       caches.match(request).then((cached) => {
         const networkFetch = fetch(request)
           .then((response) => {
-            if (response && response.status === 200) {
+            const contentType = (response.headers.get('content-type') || '').toLowerCase();
+            if (response && response.status === 200 && !contentType.includes('text/html')) {
               const clone = response.clone();
               caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
             }

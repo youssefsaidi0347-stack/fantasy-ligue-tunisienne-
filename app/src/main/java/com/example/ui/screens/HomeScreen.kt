@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Leaderboard
+import androidx.compose.material.icons.rounded.Newspaper
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.People
@@ -84,6 +85,7 @@ fun HomeScreen(
     onNavigateMatchweeks: () -> Unit,
     onNavigateTransfers: () -> Unit,
     onNavigateFriends: () -> Unit,
+    onNavigateNews: () -> Unit,
     onOpenReminders: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
@@ -401,7 +403,7 @@ fun HomeScreen(
         // Demo / verification disclaimer banner
         item {
             DemoModeBanner(
-                text = "16 clubs officiels • ${state.allPlayers.size} joueurs enregistrés (prix modifiables). Stats, scores et effectifs manquants : « À vérifier ».",
+                text = "16 clubs officiels • ${state.allPlayers.size} joueurs enregistrés (prix officiels fixes). Stats, scores et effectifs manquants : « À vérifier ».",
             )
         }
 
@@ -485,6 +487,59 @@ fun HomeScreen(
                     testTag = "home_btn_friends",
                     modifier = Modifier.weight(1f),
                 )
+            }
+        }
+
+        // Exclusive Ligue 1 News Card ("ACTUALITÉS")
+        item {
+            SurfaceCard(
+                color = RoyalBlue,
+                borderColor = GoldAccent.copy(alpha = 0.65f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .clickable(onClick = onNavigateNews)
+                    .testTag("home_btn_news"),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(14.dp),
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(GoldAccent.copy(alpha = 0.2f)),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Newspaper,
+                            contentDescription = stringResource(R.string.home_nav_news),
+                            tint = GoldAccent,
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "ACTUALITÉS LIGUE 1",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                            color = TextWhite,
+                        )
+                        Text(
+                            text = "Transferts, blessures, clubs & Breaking News vérifiés",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                        contentDescription = null,
+                        tint = GoldAccent,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
         }
 

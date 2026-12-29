@@ -18,13 +18,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
@@ -53,7 +53,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -93,7 +92,6 @@ fun PlayersScreen(
     onSelectClub: (String?) -> Unit,
     onSelectSort: (SortOption) -> Unit,
     onSelectViewMode: (PlayersViewMode) -> Unit,
-    onEditPrice: (String, Long?) -> Unit,
     onAddClubPlayer: (ClubEntity, String, Position, Long?) -> Unit,
     onSetCaptain: (String) -> Unit,
     onTransferPlayer: (String) -> Unit,
@@ -343,7 +341,7 @@ fun PlayersScreen(
 
             item(key = "banner") {
                 DemoModeBanner(
-                    text = "16 clubs officiels. Prix fantasy fictifs (modifiables). Points et stats : « À vérifier ».",
+                    text = "16 clubs officiels. Prix officiels fixes (administrateur uniquement). Points et stats : « À vérifier ».",
                 )
             }
 
@@ -486,7 +484,6 @@ fun PlayersScreen(
             isStarter = squadEntry?.isStarter == true,
             isCaptain = squadEntry?.isCaptain == true,
             onDismiss = { inspectedPlayer = null },
-            onEditPrice = { newPrice -> onEditPrice(freshPlayer.id, newPrice) },
             onSetCaptain = if (squadEntry?.isStarter == true) {
                 { onSetCaptain(freshPlayer.id) }
             } else {
@@ -649,7 +646,6 @@ private fun AddClubPlayerDialog(
 ) {
     var name by remember { mutableStateOf("") }
     var selectedPosition by remember { mutableStateOf(Position.MID) }
-    var priceText by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
@@ -740,27 +736,30 @@ private fun AddClubPlayerDialog(
                     }
                 }
 
-                OutlinedTextField(
-                    value = priceText,
-                    onValueChange = {
-                        priceText = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' }
-                        errorMessage = null
-                    },
-                    label = { Text("Prix en M TND (optionnel)", color = TextMuted) },
-                    placeholder = { Text("Ex. 5.5 — vide = À vérifier", color = TextMuted) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = GoldAccent,
-                        unfocusedBorderColor = BorderSubtle,
-                        focusedTextColor = TextWhite,
-                        unfocusedTextColor = TextWhite,
-                        cursorColor = GoldAccent,
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("add_player_price_input"),
-                )
+                Surface(
+                    color = NavySurface,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, BorderSubtle),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    ) {
+                        Icon(
+                            Icons.Rounded.Lock,
+                            contentDescription = null,
+                            tint = GoldAccent,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Prix officiel défini par l'administrateur.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextMuted,
+                        )
+                    }
+                }
 
                 errorMessage?.let { msg ->
                     Text(
@@ -779,18 +778,7 @@ private fun AddClubPlayerDialog(
                         errorMessage = "Saisissez le nom officiel du joueur."
                         return@Button
                     }
-                    val parsedPrice: Long? = if (priceText.isBlank()) {
-                        null
-                    } else {
-                        val normalized = priceText.replace(',', '.')
-                        val millions = normalized.toDoubleOrNull()
-                        if (millions == null || millions < 0.5 || millions > 20.0) {
-                            errorMessage = "Prix invalide (entre 0,5 et 20 M TND, ou vide)."
-                            return@Button
-                        }
-                        (millions * 1_000_000.0).toLong()
-                    }
-                    onConfirm(trimmed, selectedPosition, parsedPrice)
+                    onConfirm(trimmed, selectedPosition, null)
                 },
                 colors = ButtonDefaults.buttonColors(
                     containerColor = GoldAccent,

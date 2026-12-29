@@ -8,6 +8,7 @@
     <string name="home_nav_matchweeks">Journées</string>
     <string name="home_nav_transfers">Transferts</string>
     <string name="home_nav_friends">Ligues</string>
+    <string name="home_nav_news">Actualités</string>
     <string name="budget_total_label">Budget total</string>
     <string name="budget_remaining_label">Restant</string>
     <string name="captain_badge">C</string>
@@ -19,4 +20,16 @@
     <string name="cd_share_code">Partager le code d\'invitation</string>
     <string name="cd_copy_code">Copier le code d\'invitation</string>
     <string name="cd_close">Fermer</string>
+    <string name="auth_subtitle">Connectez-vous avec Google pour sauvegarder et synchroniser votre équipe sur tous vos appareils.</string>
+    <string name="auth_benefit_cloud_title">Sauvegarde automatique dans le cloud</string>
+    <string name="auth_benefit_cloud_desc">Votre équipe, budget, transferts et points sont conservés en toute sécurité dans Firestore.</string>
+    <string name="auth_benefit_sync_title">Multi-appareils (Android &amp; Web PWA)</string>
+    <string name="auth_benefit_sync_desc">Retrouvez exactement votre compte et vos ligues privées sur chaque appareil.</string>
+    <string name="auth_benefit_security_title">Données privées et sécurisées</string>
+    <string name="auth_benefit_security_desc">Seul votre compte Google peut accéder à vos données et modifier votre équipe.</string>
+    <string name="auth_continue_google">Continuer avec Google</string>
+    <string name="auth_migration_notice">Vos données locales existantes seront automatiquement migrées sans jamais écraser une sauvegarde cloud existante.</string>
+    <string name="auth_error_missing_config">Configuration Google Sign-In manquante. Vérifiez la configuration Firebase du projet.</string>
+    <string name="update_url_missing_android">L\'URL officielle de mise à jour Android n\'a pas encore été configurée par l\'administrateur.</string>
+    <string name="update_data_safe_note">Votre compte, votre équipe, votre budget, vos points et vos transferts sont conservés en toute sécurité.</string>
 </resources>

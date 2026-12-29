@@ -54,6 +54,7 @@ class HomeLogoTest {
                     onNavigateMatchweeks = {},
                     onNavigateTransfers = {},
                     onNavigateFriends = {},
+                    onNavigateNews = {},
                     onOpenReminders = {},
                     onOpenSettings = {},
                 )
@@ -73,5 +74,9 @@ class HomeLogoTest {
             .performScrollToNode(hasTestTag("home_btn_leaderboard"))
         composeTestRule.onNodeWithTag("home_btn_leaderboard").assertIsDisplayed()
         composeTestRule.onNodeWithTag("home_btn_matchweeks").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("home_list")
+            .performScrollToNode(hasTestTag("home_btn_news"))
+        composeTestRule.onNodeWithTag("home_btn_news").assertIsDisplayed()
     }
 }

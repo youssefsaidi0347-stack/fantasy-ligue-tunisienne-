@@ -25,7 +25,7 @@ data class PlayerEntity(
     val clubCode: String,
     val clubColorHex: Long,
     val position: String, // Position enum name
-    val priceTnd: Long?, // Null => "À vérifier" (modifiable par l'utilisateur)
+    val priceTnd: Long?, // Fixed official price (admin-only); null => pending admin pricing
     val fantasyPoints: Int?, // Null => "À vérifier"
     val lastWeekPoints: Int?, // Null => "À vérifier"
     val goals: Int?, // Null => "À vérifier"

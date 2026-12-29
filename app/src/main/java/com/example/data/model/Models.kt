@@ -69,6 +69,41 @@ object BudgetFormatter {
     }
 }
 
+object SquadRules {
+    const val MAX_PLAYERS_PER_CLUB = 3
+    const val MAX_CLUB_ERROR_MESSAGE = "Maximum 3 players allowed from the same club."
+
+    fun normalizeClubKey(clubCode: String): String =
+        clubCode.trim().lowercase(java.util.Locale.ROOT)
+
+    fun clubCounts(
+        clubCodes: Iterable<String>,
+    ): Map<String, Int> {
+        val counts = linkedMapOf<String, Int>()
+        for (code in clubCodes) {
+            val key = normalizeClubKey(code)
+            counts[key] = (counts[key] ?: 0) + 1
+        }
+        return counts
+    }
+
+    fun wouldExceedClubLimit(
+        squadClubCodesExcludingOut: Iterable<String>,
+        incomingClubCode: String,
+    ): Boolean {
+        val incomingKey = normalizeClubKey(incomingClubCode)
+        val existingCount = squadClubCodesExcludingOut.count {
+            normalizeClubKey(it) == incomingKey
+        }
+        return existingCount + 1 > MAX_PLAYERS_PER_CLUB
+    }
+}
+
+object PricePolicy {
+    const val LOCKED_ERROR_MESSAGE =
+        "Action refusée : les prix officiels des joueurs sont fixes et réservés à l'administrateur."
+}
+
 enum class SortOption(val labelFr: String) {
     CLUB_POSITION("Club & Poste"),
     NAME_ASC("Nom A-Z"),

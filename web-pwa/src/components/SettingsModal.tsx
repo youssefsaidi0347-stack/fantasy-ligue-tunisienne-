@@ -1,10 +1,17 @@
 import { useRef } from 'react';
-import { Music, Music2, Play, Upload, Volume2, X } from 'lucide-react';
+import { Cloud, LogOut, Music, Music2, Play, ShieldAlert, Upload, UserCheck, Volume2, X } from 'lucide-react';
 import type { AudioPlaybackStatus, AudioPrefs } from '../types';
+import { BUNDLED_AUDIO_FILENAME, BUNDLED_AUDIO_TITLE } from '../services/audio';
 
 interface SettingsModalProps {
   prefs: AudioPrefs;
   status: AudioPlaybackStatus;
+  userDisplayName?: string | null;
+  userEmail?: string | null;
+  cloudSyncStatus?: string | null;
+  isAdmin?: boolean;
+  onOpenVersionAdmin?: () => void;
+  onSignOut?: () => void;
   onClose: () => void;
   onToggle: (enabled: boolean) => void;
   onVolume: (v: number) => void;
@@ -15,6 +22,12 @@ interface SettingsModalProps {
 export function SettingsModal({
   prefs,
   status,
+  userDisplayName,
+  userEmail,
+  cloudSyncStatus,
+  isAdmin,
+  onOpenVersionAdmin,
+  onSignOut,
   onClose,
   onToggle,
   onVolume,
@@ -27,14 +40,14 @@ export function SettingsModal({
     status === 'playing'
       ? 'En lecture continue pendant la navigation.'
       : status === 'blocked'
-      ? 'Lecture automatique bloquée par Chrome. Cliquez sur « Activer la musique ».'
+      ? 'Lecture automatique bloquée. Cliquez sur « Activer la musique » ou touchez l’écran.'
       : status === 'disabled'
       ? 'Musique désactivée dans vos préférences.'
       : status === 'error'
       ? 'Erreur de lecture du fichier MP3. Vérifiez ou réimportez le fichier.'
       : status === 'paused'
       ? 'Musique en pause.'
-      : 'Fichier MP3 manquant : importez « Football Soccer Stadium – Tunetank » (aucun son simulé).';
+      : `Fichier manquant : placez ${BUNDLED_AUDIO_FILENAME} dans web-pwa/public/audio/ ou importez-le ci-dessous (aucun son simulé).`;
 
   const statusColor =
     status === 'playing'
@@ -54,7 +67,7 @@ export function SettingsModal({
               PARAMÈTRES <span style={{ color: 'var(--gold)' }}>AUDIO</span>
             </h2>
             <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: 2 }}>
-              Football Soccer Stadium – Tunetank
+              {BUNDLED_AUDIO_TITLE}
             </p>
           </div>
           <button className="icon-btn" onClick={onClose} aria-label="Fermer">
@@ -79,7 +92,7 @@ export function SettingsModal({
               <Music size={19} color={statusColor} />
             </div>
             <div style={{ fontSize: '0.82rem', color: statusColor, fontWeight: 700 }}>
-              {prefs.importedName || 'Piste : Football Soccer Stadium – Tunetank'}
+              {prefs.importedName || BUNDLED_AUDIO_TITLE}
               <div style={{ fontWeight: 400, color: 'var(--text-muted)', marginTop: 2, fontSize: '0.76rem' }}>
                 {statusText}
               </div>
@@ -154,6 +167,50 @@ export function SettingsModal({
             onChange={(e) => onVolume(Number(e.target.value))}
           />
         </div>
+
+        {(userEmail || userDisplayName) && onSignOut && (
+          <div className="card-elevated" style={{ display: 'grid', gap: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <UserCheck size={20} color="var(--gold)" />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 700, fontSize: '0.88rem', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {userDisplayName || 'Compte Google'}
+                </div>
+                {userEmail && (
+                  <div style={{ fontSize: '0.73rem', color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {userEmail}
+                  </div>
+                )}
+              </div>
+              <Cloud size={18} color="var(--success)" />
+            </div>
+            {cloudSyncStatus && (
+              <div style={{ fontSize: '0.74rem', color: 'var(--success)' }}>{cloudSyncStatus}</div>
+            )}
+            {isAdmin && onOpenVersionAdmin && (
+              <button
+                className="btn btn-royal"
+                style={{ width: '100%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
+                onClick={() => {
+                  onClose();
+                  onOpenVersionAdmin();
+                }}
+              >
+                <ShieldAlert size={16} /> Gestion des versions (Admin)
+              </button>
+            )}
+            <button
+              className="btn btn-ghost"
+              style={{ width: '100%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
+              onClick={() => {
+                onClose();
+                onSignOut();
+              }}
+            >
+              <LogOut size={16} /> Se déconnecter
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

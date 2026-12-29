@@ -1,4 +1,5 @@
 import type { AudioPrefs, Fixture, Player, PrivateLeague, UserTeam } from '../types';
+import { enforceOfficialPrices } from '../data/officialPrices';
 
 const KEYS = {
   team: 'fl1_team_v1',
@@ -30,8 +31,11 @@ export const storage = {
   loadTeam: () => loadJson<UserTeam>(KEYS.team),
   saveTeam: (team: UserTeam) => saveJson(KEYS.team, team),
 
-  loadPlayers: () => loadJson<Player[]>(KEYS.players),
-  savePlayers: (players: Player[]) => saveJson(KEYS.players, players),
+  loadPlayers: () => {
+    const saved = loadJson<Player[]>(KEYS.players);
+    return saved ? enforceOfficialPrices(saved) : null;
+  },
+  savePlayers: (players: Player[]) => saveJson(KEYS.players, enforceOfficialPrices(players)),
 
   loadFixtures: () => loadJson<Fixture[]>(KEYS.fixtures),
   saveFixtures: (fixtures: Fixture[]) => saveJson(KEYS.fixtures, fixtures),

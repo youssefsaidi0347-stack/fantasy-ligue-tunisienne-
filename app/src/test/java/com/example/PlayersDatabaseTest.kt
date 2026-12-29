@@ -13,6 +13,8 @@ import com.example.data.local.FantasyDatabase
 import com.example.data.local.SampleDataProvider
 import com.example.data.model.BudgetFormatter
 import com.example.data.model.Position
+import com.example.data.model.PricePolicy
+import com.example.data.model.SquadRules
 import com.example.data.repository.ActionResult
 import com.example.data.repository.LocalFantasyRepository
 import com.example.ui.screens.PlayersScreen
@@ -146,10 +148,10 @@ class PlayersDatabaseTest {
     }
 
     @Test
-    fun `upgrading from 192 players preserves custom price edits and appends 241 new players`() = runTest {
+    fun `upgrading from 192 players reverts tampered prices to official prices and appends 241 new players`() = runTest {
         val originalCodes = setOf("EST", "CA", "ESS", "OB", "CAB", "ST", "CSS", "JSO")
         val initial192 = SampleDataProvider.players.filter { it.clubCode in originalCodes }
-            .map { if (it.id == "est_fwd_04") it.copy(priceTnd = 11_000_000L) else it }
+            .map { if (it.id == "est_fwd_04") it.copy(priceTnd = 1_000_000L) else it }
         assertEquals(192, initial192.size)
         db.playerDao().insertAll(initial192)
 
@@ -157,12 +159,15 @@ class PlayersDatabaseTest {
         val afterUpgrade = repository.players.first()
 
         assertEquals(433, afterUpgrade.size)
-        assertEquals(11_000_000L, db.playerDao().getPlayerById("est_fwd_04")!!.priceTnd)
+        assertEquals(
+            SampleDataProvider.officialPriceFor("est_fwd_04"),
+            db.playerDao().getPlayerById("est_fwd_04")!!.priceTnd,
+        )
         assertEquals(16, repository.clubEntities.first().size)
     }
 
     @Test
-    fun `addClubPlayer persists official player to existing club`() = runTest {
+    fun `addClubPlayer persists official player without allowing user-defined price`() = runTest {
         repository.initializeSampleDataIfNeeded()
         val cshl = repository.clubEntities.first().first { it.code == "CSHL" }
 
@@ -178,12 +183,12 @@ class PlayersDatabaseTest {
         val added = updatedPlayers.first { it.name == "Milieu Test CSHL" }
         assertEquals("CSHL", added.clubCode)
         assertEquals(Position.MID.name, added.position)
-        assertEquals(4_500_000L, added.priceTnd)
+        assertNull(added.priceTnd)
         assertNull(added.fantasyPoints)
     }
 
     @Test
-    fun `default squad has exactly 15 players within 100M TND budget and allows editable prices`() = runTest {
+    fun `default squad has exactly 15 players within 100M TND budget and locks player prices`() = runTest {
         repository.initializeSampleDataIfNeeded()
         val members = repository.teamMembers.first()
         val playersMap = repository.players.first().associateBy { it.id }
@@ -193,29 +198,132 @@ class PlayersDatabaseTest {
         assertEquals(BudgetFormatter.TOTAL_BUDGET_TND, team.budgetTotalTnd)
 
         val totalCost = members.sumOf { playersMap[it.playerId]?.priceTnd ?: 0L }
-        assertEquals(94_000_000L, totalCost)
+        assertEquals(93_500_000L, totalCost)
         assertTrue("Squad must respect 100M TND budget", totalCost <= BudgetFormatter.TOTAL_BUDGET_TND)
 
-        // Edit price of Youcef Belaïli within remaining 6M TND headroom (11.5M -> 12M)
-        val okResult = repository.updatePlayerPrice("est_fwd_04", 12_000_000L)
-        assertTrue(okResult is ActionResult.Success)
-        assertEquals(12_000_000L, db.playerDao().getPlayerById("est_fwd_04")!!.priceTnd)
+        val originalPrice = db.playerDao().getPlayerById("est_fwd_04")!!.priceTnd
+        assertEquals(11_500_000L, originalPrice)
 
-        // Attempt price exceeding 100M TND budget should be rejected
-        val overBudget = repository.updatePlayerPrice("est_mid_01", 25_000_000L)
-        assertTrue(overBudget is ActionResult.Error)
+        // Regular users cannot modify, raise, lower, or clear any player price
+        val raiseResult = repository.updatePlayerPrice("est_fwd_04", 12_000_000L)
+        assertTrue(raiseResult is ActionResult.Error)
+        assertEquals(PricePolicy.LOCKED_ERROR_MESSAGE, (raiseResult as ActionResult.Error).messageFr)
+        assertEquals(11_500_000L, db.playerDao().getPlayerById("est_fwd_04")!!.priceTnd)
 
-        // Clearing price reverts to null (À vérifier)
-        repository.updatePlayerPrice("est_fwd_04", null)
-        assertNull(db.playerDao().getPlayerById("est_fwd_04")!!.priceTnd)
+        val lowerResult = repository.updatePlayerPrice("est_fwd_04", 5_000_000L)
+        assertTrue(lowerResult is ActionResult.Error)
+        assertEquals(PricePolicy.LOCKED_ERROR_MESSAGE, (lowerResult as ActionResult.Error).messageFr)
+        assertEquals(11_500_000L, db.playerDao().getPlayerById("est_fwd_04")!!.priceTnd)
+
+        val clearResult = repository.updatePlayerPrice("est_fwd_04", null)
+        assertTrue(clearResult is ActionResult.Error)
+        assertEquals(PricePolicy.LOCKED_ERROR_MESSAGE, (clearResult as ActionResult.Error).messageFr)
+        assertEquals(11_500_000L, db.playerDao().getPlayerById("est_fwd_04")!!.priceTnd)
     }
 
     @Test
     fun `transfers allow selecting players across all 16 clubs within budget`() = runTest {
         repository.initializeSampleDataIfNeeded()
-        // Swap Zakaria El Ayeb (5M, ST) for Raed Bouchniba (6.5M, USMo) -> valid within 6M remaining budget
+        // Swap Zakaria El Ayeb (5M, ST) for Raed Bouchniba (6.5M, USMo) -> valid within 6.5M remaining budget and <= 3 USMo
         val res = repository.executeTransfer("st_mid_03", "usmo_mid_03")
         assertTrue("Expected transfer to US Monastir player to succeed", res is ActionResult.Success)
+    }
+
+    @Test
+    fun `default squad has at most 3 players per club and transfers strictly block 4th player`() = runTest {
+        repository.initializeSampleDataIfNeeded()
+        val initialMembers = db.teamDao().getTeamMembersOnce()
+        assertEquals(15, initialMembers.size)
+        val playersById = db.playerDao().getAllPlayersOnce().associateBy { it.id }
+        val counts = SquadRules.clubCounts(initialMembers.mapNotNull { playersById[it.playerId]?.clubCode })
+        assertTrue(
+            "Default squad must have at most 3 players per club, got $counts",
+            counts.values.all { it <= SquadRules.MAX_PLAYERS_PER_CLUB }
+        )
+
+        // Attempt to replace a BENCH player (cab_mid_01, CAB) with a 4th EST player (est_mid_02)
+        val fourthEstMid = db.playerDao().getAllPlayersOnce().first {
+            SquadRules.normalizeClubKey(it.clubCode) == "est" &&
+                Position.fromName(it.position) == Position.MID &&
+                initialMembers.none { m -> m.playerId == it.id }
+        }
+        val blocked = repository.executeTransfer("cab_mid_01", fourthEstMid.id)
+        assertTrue("Expected 4th EST player (via bench swap) to be blocked", blocked is ActionResult.Error)
+        assertEquals(SquadRules.MAX_CLUB_ERROR_MESSAGE, (blocked as ActionResult.Error).messageFr)
+
+        // Attempt to replace a STARTER (st_mid_03, ST) with a 4th CA player
+        val fourthCaMid = db.playerDao().getAllPlayersOnce().first {
+            SquadRules.normalizeClubKey(it.clubCode) == "ca" &&
+                Position.fromName(it.position) == Position.MID &&
+                initialMembers.none { m -> m.playerId == it.id }
+        }
+        val blockedCa = repository.executeTransfer("st_mid_03", fourthCaMid.id)
+        assertTrue("Expected 4th CA player to be blocked", blockedCa is ActionResult.Error)
+        assertEquals(SquadRules.MAX_CLUB_ERROR_MESSAGE, (blockedCa as ActionResult.Error).messageFr)
+
+        // Replacing an EST player with another affordable EST player (3 -> 2 -> 3) must succeed
+        val estBenchGk = db.playerDao().getAllPlayersOnce().first {
+            SquadRules.normalizeClubKey(it.clubCode) == "est" &&
+                Position.fromName(it.position) == Position.GK &&
+                initialMembers.none { m -> m.playerId == it.id }
+        }
+        val allowedSameClub = repository.executeTransfer("est_gk_01", estBenchGk.id)
+        assertTrue("Replacing EST player with another EST player (3->3) should succeed: $allowedSameClub", allowedSameClub is ActionResult.Success)
+    }
+
+    @Test
+    fun `replace player enforces same position, no duplicates, budget cap, and persists atomically`() = runTest {
+        repository.initializeSampleDataIfNeeded()
+        val initialMembers = db.teamDao().getTeamMembersOnce()
+        val initialTeam = db.teamDao().getUserTeamOnce()!!
+        val playersById = db.playerDao().getAllPlayersOnce().associateBy { it.id }
+        val squadIds = initialMembers.map { it.playerId }.toSet()
+
+        // Duplicate player (already owned) must be rejected
+        val dupResult = repository.executeTransfer("st_mid_03", "est_mid_01")
+        assertTrue("Duplicate player should be rejected", dupResult is ActionResult.Error)
+
+        // Self replacement must be rejected
+        val selfResult = repository.executeTransfer("st_mid_03", "st_mid_03")
+        assertTrue("Self replacement should be rejected", selfResult is ActionResult.Error)
+
+        // Different position must be rejected (MID -> FWD)
+        val nonOwnedFwd = playersById.values.first {
+            Position.fromName(it.position) == Position.FWD && it.id !in squadIds
+        }
+        val wrongPos = repository.executeTransfer("st_mid_03", nonOwnedFwd.id)
+        assertTrue("Mismatched position should be rejected", wrongPos is ActionResult.Error)
+
+        // Valid replacement: swap starter captain/non-captain mid for affordable same-position player
+        val outMember = initialMembers.first { it.playerId == "st_mid_03" }
+        val outPrice = SampleDataProvider.officialPriceFor("st_mid_03")!!
+        val validRes = repository.executeTransfer("st_mid_03", "usmo_mid_03")
+        assertTrue("Valid same-position transfer should succeed: $validRes", validRes is ActionResult.Success)
+
+        val updatedMembers = db.teamDao().getTeamMembersOnce()
+        assertEquals(15, updatedMembers.size)
+        assertEquals(15, updatedMembers.map { it.playerId }.toSet().size)
+        assertTrue("Old player must be removed", updatedMembers.none { it.playerId == "st_mid_03" })
+        val addedMember = updatedMembers.first { it.playerId == "usmo_mid_03" }
+        assertEquals(outMember.isStarter, addedMember.isStarter)
+        assertEquals(outMember.slotOrder, addedMember.slotOrder)
+
+        val inPrice = SampleDataProvider.officialPriceFor("usmo_mid_03")!!
+        val newSpent = updatedMembers.sumOf { SampleDataProvider.officialPriceFor(it.playerId) ?: 0L }
+        assertEquals(93_500_000L - outPrice + inPrice, newSpent)
+        assertTrue(newSpent <= initialTeam.budgetTotalTnd)
+
+        // Exceeding total 100M TND budget must be rejected (try replacing cheap GK 3.0M with most expensive GK > budget)
+        val gkOut = updatedMembers.firstNotNullOf { m ->
+            playersById[m.playerId]?.takeIf { Position.fromName(it.position) == Position.GK }
+        }
+        val expensiveGk = playersById.values
+            .filter { Position.fromName(it.position) == Position.GK && it.id !in updatedMembers.map { m -> m.playerId }.toSet() }
+            .maxByOrNull { it.priceTnd ?: 0L }
+        if (expensiveGk != null && (newSpent - (gkOut.priceTnd ?: 0L) + (expensiveGk.priceTnd ?: 0L)) > initialTeam.budgetTotalTnd) {
+            val overBudget = repository.executeTransfer(gkOut.id, expensiveGk.id)
+            assertTrue("Over-budget replacement must be rejected", overBudget is ActionResult.Error)
+        }
     }
 
     @Test
@@ -239,7 +347,6 @@ class PlayersDatabaseTest {
                     onSelectClub = {},
                     onSelectSort = {},
                     onSelectViewMode = {},
-                    onEditPrice = { _, _ -> },
                     onAddClubPlayer = { _, _, _, _ -> },
                     onSetCaptain = {},
                     onTransferPlayer = {},
@@ -276,7 +383,6 @@ class PlayersDatabaseTest {
                     onSelectClub = {},
                     onSelectSort = {},
                     onSelectViewMode = {},
-                    onEditPrice = { _, _ -> },
                     onAddClubPlayer = { _, _, _, _ -> },
                     onSetCaptain = {},
                     onTransferPlayer = {},

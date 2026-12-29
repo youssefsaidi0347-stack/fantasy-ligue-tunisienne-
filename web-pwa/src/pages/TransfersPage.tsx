@@ -1,51 +1,90 @@
 import { useMemo, useState } from 'react';
-import { ArrowLeftRight, CheckCircle2 } from 'lucide-react';
-import type { Player, UserTeam } from '../types';
-import { formatTndShort, POSITION_COLORS, POSITION_LABELS, TOTAL_BUDGET_TND } from '../utils/format';
+import { AlertTriangle, ArrowLeftRight, CheckCircle2, Lock, Search } from 'lucide-react';
+import type { Club, Player, UserTeam } from '../types';
+import {
+  formatTndShort,
+  getSquadClubCounts,
+  MAX_CLUB_ERROR_MESSAGE,
+  MAX_PLAYERS_PER_CLUB,
+  normalizeClubKey,
+  POSITION_COLORS,
+  POSITION_LABELS,
+  TOTAL_BUDGET_TND,
+  wouldExceedClubLimit,
+} from '../utils/format';
+import { getOfficialPlayerPrice } from '../data/officialPrices';
 import { ClubLogo } from '../components/ClubLogo';
 
 interface TransfersPageProps {
   team: UserTeam;
+  clubs: Club[];
   players: Player[];
   remainingBudget: number;
-  onExecuteTransfer: (outId: string, inId: string) => void;
+  selectedOutId: string | null;
+  onSelectOutId: (playerId: string | null) => void;
+  onExecuteTransfer: (outId: string, inId: string) => boolean;
 }
 
 export function TransfersPage({
   team,
+  clubs,
   players,
   remainingBudget,
+  selectedOutId,
+  onSelectOutId,
   onExecuteTransfer,
 }: TransfersPageProps) {
-  const [outId, setOutId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
+  const [clubFilter, setClubFilter] = useState<string>('ALL');
+  const [affordableOnly, setAffordableOnly] = useState(false);
+  const [ruleError, setRuleError] = useState<string | null>(null);
 
+  const playersById = useMemo(() => new Map(players.map((p) => [p.id, p])), [players]);
   const squadIds = useMemo(() => new Set(team.members.map((m) => m.playerId)), [team.members]);
   const squadPlayers = useMemo(
     () =>
       team.members
-        .map((m) => players.find((p) => p.id === m.playerId))
+        .map((m) => playersById.get(m.playerId))
         .filter((p): p is Player => Boolean(p)),
-    [team.members, players]
+    [team.members, playersById]
+  );
+
+  const clubCounts = useMemo(
+    () => getSquadClubCounts(team.members, playersById),
+    [team.members, playersById]
+  );
+  const overLimitClubs = useMemo(
+    () => Array.from(clubCounts.values()).filter((c) => c.count > MAX_PLAYERS_PER_CLUB),
+    [clubCounts]
   );
 
   const usedPct = Math.min(100, Math.max(0, ((TOTAL_BUDGET_TND - remainingBudget) / TOTAL_BUDGET_TND) * 100));
-  const selectedOut = outId ? players.find((p) => p.id === outId) || null : null;
-  const maxAllowedPrice = selectedOut ? remainingBudget + selectedOut.priceTnd : remainingBudget;
+  const selectedOut = selectedOutId ? playersById.get(selectedOutId) || null : null;
+  const selectedOutPrice = selectedOut ? getOfficialPlayerPrice(selectedOut.id, selectedOut.priceTnd) : 0;
+  const maxAllowedPrice = selectedOut ? remainingBudget + selectedOutPrice : remainingBudget;
 
   const candidates = useMemo(() => {
     if (!selectedOut) return [];
     const q = search.trim().toLowerCase();
     return players
-      .filter(
-        (p) =>
-          p.position === selectedOut.position &&
-          !squadIds.has(p.id) &&
-          p.priceTnd <= maxAllowedPrice &&
-          (!q || p.name.toLowerCase().includes(q) || p.clubCode.toLowerCase().includes(q))
-      )
-      .sort((a, b) => b.priceTnd - a.priceTnd);
-  }, [players, selectedOut, squadIds, maxAllowedPrice, search]);
+      .filter((p) => {
+        if (p.position !== selectedOut.position) return false;
+        if (squadIds.has(p.id)) return false;
+        if (clubFilter !== 'ALL' && p.clubCode !== clubFilter) return false;
+        const price = getOfficialPlayerPrice(p.id, p.priceTnd);
+        if (affordableOnly && price > maxAllowedPrice) return false;
+        if (
+          q &&
+          !p.name.toLowerCase().includes(q) &&
+          !p.clubCode.toLowerCase().includes(q) &&
+          !p.club.toLowerCase().includes(q)
+        ) {
+          return false;
+        }
+        return true;
+      })
+      .sort((a, b) => getOfficialPlayerPrice(b.id, b.priceTnd) - getOfficialPlayerPrice(a.id, a.priceTnd));
+  }, [players, selectedOut, squadIds, clubFilter, affordableOnly, maxAllowedPrice, search]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -56,7 +95,7 @@ export function TransfersPage({
               MARCHÉ DES <span style={{ color: 'var(--gold)' }}>TRANSFERTS</span>
             </h1>
             <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: 3 }}>
-              Transferts gratuits restants : <strong style={{ color: '#fff' }}>{team.freeTransfersRemaining}</strong>
+              Transferts gratuits : <strong style={{ color: '#fff' }}>{team.freeTransfersRemaining}</strong> • Max <strong style={{ color: 'var(--gold)' }}>{MAX_PLAYERS_PER_CLUB} joueurs/club</strong>
             </div>
           </div>
           <div className="stat-tile" style={{ padding: '7px 12px', textAlign: 'right' }}>
@@ -73,7 +112,87 @@ export function TransfersPage({
           <span>Utilisé : {formatTndShort(TOTAL_BUDGET_TND - remainingBudget)}</span>
           <span>Budget max : {formatTndShort(TOTAL_BUDGET_TND)}</span>
         </div>
+
+        {/* Squad club quota pills */}
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 2 }}>
+          {Array.from(clubCounts.values())
+            .sort((a, b) => b.count - a.count || a.code.localeCompare(b.code))
+            .map((entry) => {
+              const over = entry.count > MAX_PLAYERS_PER_CLUB;
+              const full = entry.count === MAX_PLAYERS_PER_CLUB;
+              return (
+                <span
+                  key={entry.code}
+                  style={{
+                    fontSize: '0.66rem',
+                    fontWeight: 800,
+                    padding: '2px 8px',
+                    borderRadius: 999,
+                    border: `1px solid ${over ? 'rgba(239,90,90,0.75)' : full ? 'rgba(240,194,75,0.65)' : 'rgba(114,152,206,0.28)'}`,
+                    background: over ? 'rgba(239,90,90,0.16)' : full ? 'rgba(240,194,75,0.15)' : 'rgba(255,255,255,0.04)',
+                    color: over ? '#FF8F8F' : full ? 'var(--gold-soft)' : 'var(--text-muted)',
+                  }}
+                >
+                  {entry.code} {entry.count}/{MAX_PLAYERS_PER_CLUB}
+                </span>
+              );
+            })}
+        </div>
       </div>
+
+      {overLimitClubs.length > 0 && (
+        <div
+          className="card"
+          role="alert"
+          style={{
+            borderColor: 'rgba(239,90,90,0.75)',
+            background: 'rgba(239,90,90,0.14)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+            padding: '10px 14px',
+            fontSize: '0.82rem',
+            fontWeight: 700,
+            color: '#FFD0D0',
+          }}
+        >
+          <AlertTriangle size={18} color="#EF5A5A" />
+          <span>
+            {MAX_CLUB_ERROR_MESSAGE} ({overLimitClubs.map((c) => `${c.code}: ${c.count}/${MAX_PLAYERS_PER_CLUB}`).join(', ')})
+          </span>
+        </div>
+      )}
+
+      {ruleError && (
+        <div
+          className="card"
+          role="alert"
+          style={{
+            borderColor: '#EF5A5A',
+            background: 'rgba(239,90,90,0.18)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 10,
+            padding: '10px 14px',
+            fontSize: '0.84rem',
+            fontWeight: 800,
+            color: '#FFE0E0',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <AlertTriangle size={18} color="#EF5A5A" />
+            <span>{ruleError}</span>
+          </div>
+          <button
+            className="btn btn-ghost"
+            style={{ minHeight: 30, padding: '4px 9px', fontSize: '0.7rem' }}
+            onClick={() => setRuleError(null)}
+          >
+            OK
+          </button>
+        </div>
+      )}
 
       {!selectedOut ? (
         <>
@@ -81,31 +200,45 @@ export function TransfersPage({
             1. CHOISISSEZ LE JOUEUR À REMPLACER
           </div>
           <div className="grid-cards">
-            {squadPlayers.map((p) => (
-              <button
-                key={p.id}
-                className="card card-interactive"
-                onClick={() => setOutId(p.id)}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 11,
-                  padding: '12px 12px 12px 14px',
-                  borderLeft: `4px solid ${POSITION_COLORS[p.position]}`,
-                }}
-              >
-                <ClubLogo clubCode={p.clubCode} color={p.clubColor} size={40} alt={p.club} />
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: 800, fontSize: '0.9rem' }}>{p.name}</div>
-                  <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
-                    {POSITION_LABELS[p.position]} • {p.club}
+            {squadPlayers.map((p) => {
+              const clubCount = clubCounts.get(normalizeClubKey(p.clubCode))?.count ?? 0;
+              const isOver = clubCount > MAX_PLAYERS_PER_CLUB;
+              return (
+                <button
+                  key={p.id}
+                  className="card card-interactive"
+                  onClick={() => {
+                    onSelectOutId(p.id);
+                    setClubFilter('ALL');
+                    setSearch('');
+                    setRuleError(null);
+                  }}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 11,
+                    padding: '12px 12px 12px 14px',
+                    borderLeft: `4px solid ${isOver ? '#EF5A5A' : POSITION_COLORS[p.position]}`,
+                  }}
+                >
+                  <ClubLogo clubCode={p.clubCode} color={p.clubColor} size={40} alt={p.club} />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontWeight: 800, fontSize: '0.9rem' }}>{p.name}</div>
+                    <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                      {POSITION_LABELS[p.position]} • {p.club} ({clubCount}/{MAX_PLAYERS_PER_CLUB})
+                    </div>
                   </div>
-                </div>
-                <span className="font-display" style={{ fontWeight: 900, color: 'var(--gold)', fontSize: '1.1rem' }}>
-                  {formatTndShort(p.priceTnd)}
-                </span>
-              </button>
-            ))}
+                  <div style={{ textAlign: 'right' }}>
+                    <span className="font-display" style={{ fontWeight: 900, color: 'var(--gold)', fontSize: '1.1rem', display: 'block', lineHeight: 1.05 }}>
+                      {formatTndShort(getOfficialPlayerPrice(p.id, p.priceTnd))}
+                    </span>
+                    <span style={{ fontSize: '0.62rem', color: 'var(--text-subtle)', fontWeight: 700 }}>
+                      Replace Player
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </>
       ) : (
@@ -123,62 +256,185 @@ export function TransfersPage({
           >
             <div>
               <div style={{ fontSize: '0.68rem', color: 'var(--gold)', fontWeight: 800, letterSpacing: '0.05em' }}>
-                SORTIE • {POSITION_LABELS[selectedOut.position].toUpperCase()}
+                REPLACE PLAYER • {POSITION_LABELS[selectedOut.position].toUpperCase()} ONLY
               </div>
-              <div style={{ fontWeight: 900, fontSize: '1rem' }}>{selectedOut.name}</div>
+              <div style={{ fontWeight: 900, fontSize: '1rem' }}>
+                {selectedOut.name} ({selectedOut.clubCode}) • {formatTndShort(selectedOutPrice)}
+              </div>
               <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
-                Budget max recrue : <strong style={{ color: 'var(--success)' }}>{formatTndShort(maxAllowedPrice)}</strong>
+                Budget max recrue : <strong style={{ color: 'var(--success)' }}>{formatTndShort(maxAllowedPrice)}</strong> • Prix officiels fixes
               </div>
             </div>
-            <button className="btn btn-ghost" onClick={() => setOutId(null)}>Changer</button>
+            <button
+              className="btn btn-ghost"
+              onClick={() => {
+                onSelectOutId(null);
+                setClubFilter('ALL');
+                setSearch('');
+                setRuleError(null);
+              }}
+            >
+              Changer
+            </button>
           </div>
 
-          <input
-            className="input"
-            placeholder={`Rechercher un ${POSITION_LABELS[selectedOut.position].toLowerCase()}…`}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div style={{ position: 'relative' }}>
+              <Search
+                size={17}
+                color="var(--gold)"
+                style={{ position: 'absolute', left: 13, top: '50%', transform: 'translateY(-50%)' }}
+              />
+              <input
+                className="input"
+                style={{ paddingLeft: 39 }}
+                placeholder={`Rechercher un ${POSITION_LABELS[selectedOut.position].toLowerCase()} disponible…`}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+
+            <div className="chip-row">
+              <button
+                className={`chip ${affordableOnly ? 'active' : ''}`}
+                onClick={() => setAffordableOnly((prev) => !prev)}
+              >
+                Dans mon budget ({formatTndShort(maxAllowedPrice)})
+              </button>
+              <button
+                className={`chip ${clubFilter === 'ALL' ? 'active' : ''}`}
+                onClick={() => setClubFilter('ALL')}
+              >
+                Tous les clubs ({clubs.length})
+              </button>
+              {clubs.map((c) => {
+                const count = clubCounts.get(normalizeClubKey(c.code))?.count ?? 0;
+                return (
+                  <button
+                    key={c.code}
+                    className={`chip ${clubFilter === c.code ? 'active' : ''}`}
+                    onClick={() => setClubFilter(c.code)}
+                  >
+                    {c.code}{count > 0 ? ` (${count}/${MAX_PLAYERS_PER_CLUB})` : ''}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
           <div className="grid-cards">
-            {candidates.slice(0, 60).map((p) => (
-              <div
-                key={p.id}
-                className="card"
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 10,
-                  padding: 12,
-                  borderLeft: `4px solid ${POSITION_COLORS[p.position]}`,
-                }}
-              >
-                <ClubLogo clubCode={p.clubCode} color={p.clubColor} size={38} alt={p.club} />
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: 800, fontSize: '0.88rem' }}>{p.name}</div>
-                  <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>{p.club}</div>
-                </div>
-                <span className="font-display" style={{ fontWeight: 900, color: 'var(--gold)', fontSize: '1.05rem' }}>
-                  {formatTndShort(p.priceTnd)}
-                </span>
-                <button
-                  className="btn btn-gold"
-                  style={{ minHeight: 36, padding: '6px 10px', fontSize: '0.76rem' }}
-                  onClick={() => {
-                    onExecuteTransfer(selectedOut.id, p.id);
-                    setOutId(null);
-                    setSearch('');
+            {candidates.slice(0, 80).map((p) => {
+              const price = getOfficialPlayerPrice(p.id, p.priceTnd);
+              const priceDelta = price - selectedOutPrice;
+              const projectedRemaining = remainingBudget - priceDelta;
+              const blockedByBudget = projectedRemaining < 0;
+              const blockedByClub = wouldExceedClubLimit(team.members, playersById, p, selectedOut.id);
+              const blocked = blockedByClub || blockedByBudget;
+              const existingCount = clubCounts.get(normalizeClubKey(p.clubCode))?.count ?? 0;
+              return (
+                <div
+                  key={p.id}
+                  className="card"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 10,
+                    padding: 12,
+                    borderLeft: `4px solid ${blocked ? '#EF5A5A' : POSITION_COLORS[p.position]}`,
+                    opacity: blocked ? 0.8 : 1,
                   }}
                 >
-                  <ArrowLeftRight size={14} /> Choisir
-                </button>
-              </div>
-            ))}
+                  <ClubLogo clubCode={p.clubCode} color={p.clubColor} size={38} alt={p.club} />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      <span style={{ fontWeight: 800, fontSize: '0.88rem' }}>{p.name}</span>
+                      {blockedByClub && (
+                        <span
+                          style={{
+                            fontSize: '0.58rem',
+                            fontWeight: 900,
+                            padding: '1px 6px',
+                            borderRadius: 999,
+                            background: 'rgba(239,90,90,0.22)',
+                            border: '1px solid rgba(239,90,90,0.6)',
+                            color: '#FF9A9A',
+                          }}
+                        >
+                          {existingCount}/{MAX_PLAYERS_PER_CLUB} MAX
+                        </span>
+                      )}
+                      {!blockedByClub && blockedByBudget && (
+                        <span
+                          style={{
+                            fontSize: '0.58rem',
+                            fontWeight: 900,
+                            padding: '1px 6px',
+                            borderRadius: 999,
+                            background: 'rgba(239,90,90,0.22)',
+                            border: '1px solid rgba(239,90,90,0.6)',
+                            color: '#FF9A9A',
+                          }}
+                        >
+                          BUDGET
+                        </span>
+                      )}
+                    </div>
+                    <div style={{ fontSize: '0.72rem', color: blocked ? '#FF9A9A' : 'var(--text-muted)' }}>
+                      {blockedByClub
+                        ? MAX_CLUB_ERROR_MESSAGE
+                        : blockedByBudget
+                          ? `Budget insuffisant (manque ${formatTndShort(-projectedRemaining)})`
+                          : `${p.club} (${existingCount}/${MAX_PLAYERS_PER_CLUB}) • Reste : ${formatTndShort(projectedRemaining)}`}
+                    </div>
+                  </div>
+                  <div style={{ textAlign: 'right' }}>
+                    <span className="font-display" style={{ fontWeight: 900, color: 'var(--gold)', fontSize: '1.05rem', display: 'block', lineHeight: 1.05 }}>
+                      {formatTndShort(price)}
+                    </span>
+                    <span style={{ fontSize: '0.62rem', fontWeight: 700, color: blockedByBudget ? '#FF9A9A' : priceDelta <= 0 ? 'var(--success)' : 'var(--gold-soft)' }}>
+                      {priceDelta > 0 ? `+${formatTndShort(priceDelta)}` : priceDelta < 0 ? `-${formatTndShort(-priceDelta)}` : 'Même prix'}
+                    </span>
+                  </div>
+                  <button
+                    className={blocked ? 'btn btn-ghost' : 'btn btn-gold'}
+                    disabled={blockedByBudget && !blockedByClub}
+                    style={{
+                      minHeight: 38,
+                      padding: '6px 10px',
+                      fontSize: '0.76rem',
+                      borderColor: blocked ? 'rgba(239,90,90,0.6)' : undefined,
+                      color: blocked ? '#FF9A9A' : undefined,
+                    }}
+                    onClick={() => {
+                      if (blockedByClub) {
+                        setRuleError(MAX_CLUB_ERROR_MESSAGE);
+                        onExecuteTransfer(selectedOut.id, p.id);
+                        return;
+                      }
+                      if (blockedByBudget) {
+                        setRuleError('Budget insuffisant : le budget total ne peut pas être dépassé.');
+                        return;
+                      }
+                      const ok = onExecuteTransfer(selectedOut.id, p.id);
+                      if (ok) {
+                        onSelectOutId(null);
+                        setClubFilter('ALL');
+                        setSearch('');
+                        setRuleError(null);
+                      }
+                    }}
+                  >
+                    {blocked ? <Lock size={14} /> : <ArrowLeftRight size={14} />}
+                    {blockedByClub ? ' Max 3' : blockedByBudget ? ' Budget' : ' Choisir'}
+                  </button>
+                </div>
+              );
+            })}
           </div>
           {candidates.length === 0 && (
             <div className="card" style={{ textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.84rem', padding: 24 }}>
               <CheckCircle2 size={24} color="var(--gold)" style={{ marginBottom: 8 }} />
-              <div>Aucun joueur disponible dans ce budget.</div>
+              <div>Aucun joueur disponible pour ce filtre.</div>
             </div>
           )}
         </>

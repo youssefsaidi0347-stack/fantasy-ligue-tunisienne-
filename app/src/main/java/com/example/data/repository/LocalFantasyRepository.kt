@@ -1,5 +1,6 @@
 package com.example.data.repository
 
+import androidx.room.withTransaction
 import com.example.data.live.FantasyScoringEngine
 import com.example.data.live.LiveFetchResult
 import com.example.data.live.LiveLeagueApiService
@@ -20,6 +21,8 @@ import com.example.data.local.UserTeamEntity
 import com.example.data.model.BudgetFormatter
 import com.example.data.model.Formation
 import com.example.data.model.Position
+import com.example.data.model.PricePolicy
+import com.example.data.model.SquadRules
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
@@ -80,6 +83,13 @@ class LocalFantasyRepository(
             if (missingSeedPlayers.isNotEmpty()) {
                 playerDao.insertAll(missingSeedPlayers)
             }
+            // Enforce official predefined prices for all catalog players (reverts any locally tampered price)
+            currentPlayers.forEach { existing ->
+                val officialPrice = SampleDataProvider.officialPriceFor(existing.id)
+                if (SampleDataProvider.officialPricesById.containsKey(existing.id) && existing.priceTnd != officialPrice) {
+                    playerDao.updatePlayerPrice(existing.id, officialPrice)
+                }
+            }
             if (teamDao.getUserTeamOnce() == null) {
                 teamDao.upsertUserTeam(SampleDataProvider.defaultUserTeam)
                 teamDao.insertTeamMembers(SampleDataProvider.defaultTeamMembers)
@@ -129,37 +139,12 @@ class LocalFantasyRepository(
         ActionResult.Success("Nom de l'équipe mis à jour : $trimmed")
     }
 
-    override suspend fun updatePlayerPrice(playerId: String, priceTnd: Long?): ActionResult = withContext(Dispatchers.IO) {
-        val player = playerDao.getPlayerById(playerId)
-            ?: return@withContext ActionResult.Error("Joueur introuvable.")
-
-        if (priceTnd != null && priceTnd < 0L) {
-            return@withContext ActionResult.Error("Le prix ne peut pas être négatif.")
+    override suspend fun updatePlayerPrice(playerId: String, priceTnd: Long?): ActionResult =
+        withContext(Dispatchers.IO) {
+            // Regular users are strictly forbidden from modifying player prices.
+            // Official prices are predefined in SampleDataProvider and locked until an admin backend is connected.
+            ActionResult.Error(PricePolicy.LOCKED_ERROR_MESSAGE)
         }
-
-        val members = teamDao.getTeamMembersOnce()
-        val team = teamDao.getUserTeamOnce()
-        if (priceTnd != null && team != null && members.any { it.playerId == playerId }) {
-            val playersMap = playerDao.getAllPlayersOnce().associateBy { it.id }
-            val otherSpent = members
-                .filter { it.playerId != playerId }
-                .sumOf { playersMap[it.playerId]?.priceTnd ?: 0L }
-            if (otherSpent + priceTnd > team.budgetTotalTnd) {
-                val overflow = (otherSpent + priceTnd) - team.budgetTotalTnd
-                return@withContext ActionResult.Error(
-                    "Ce prix ferait dépasser votre budget de 100 M TND (+${BudgetFormatter.formatCompactTnd(overflow)})."
-                )
-            }
-        }
-
-        playerDao.updatePlayerPrice(playerId, priceTnd)
-        val msg = if (priceTnd == null) {
-            "Prix de ${player.name} remis à « À vérifier »."
-        } else {
-            "Prix de ${player.name} mis à jour : ${BudgetFormatter.formatFullTnd(priceTnd)}."
-        }
-        ActionResult.Success(msg)
-    }
 
     override suspend fun addClubPlayer(
         club: ClubEntity,
@@ -170,9 +155,6 @@ class LocalFantasyRepository(
         val trimmed = name.trim()
         if (trimmed.length < 3) {
             return@withContext ActionResult.Error("Veuillez saisir le nom complet du joueur.")
-        }
-        if (priceTnd != null && priceTnd < 0L) {
-            return@withContext ActionResult.Error("Le prix ne peut pas être négatif.")
         }
         val slug = "${club.code.lowercase()}_${position.name.lowercase()}_${System.currentTimeMillis()}"
         val parts = trimmed.split(Regex("\\s+"))
@@ -186,7 +168,7 @@ class LocalFantasyRepository(
                 clubCode = club.code,
                 clubColorHex = club.primaryColorHex,
                 position = position.name,
-                priceTnd = priceTnd,
+                priceTnd = null, // Regular users cannot set custom prices; official prices are admin-only
                 fantasyPoints = null,
                 lastWeekPoints = null,
                 goals = null,
@@ -194,11 +176,11 @@ class LocalFantasyRepository(
                 cleanSheets = null,
                 yellowCards = null,
                 verificationStatus = SampleDataProvider.VERIFY_LABEL,
-                verificationNote = "Ajouté manuellement • stats et infos officielles à vérifier",
+                verificationNote = "Prix officiel à définir par l'administrateur",
                 shirtNumber = null,
             )
         )
-        ActionResult.Success("$trimmed ajouté à ${club.name} (${position.labelFr}).")
+        ActionResult.Success("$trimmed ajouté à ${club.name} (${position.labelFr}). Prix officiel réservé à l'administrateur.")
     }
 
     override suspend fun selectFormation(formation: Formation): ActionResult = withContext(Dispatchers.IO) {
@@ -313,6 +295,9 @@ class LocalFantasyRepository(
     }
 
     override suspend fun executeTransfer(outPlayerId: String, inPlayerId: String): ActionResult = withContext(Dispatchers.IO) {
+        if (outPlayerId == inPlayerId) {
+            return@withContext ActionResult.Error("Veuillez sélectionner un joueur différent.")
+        }
         val team = teamDao.getUserTeamOnce() ?: return@withContext ActionResult.Error("Équipe introuvable.")
         val members = teamDao.getTeamMembersOnce()
         val outMember = members.firstOrNull { it.playerId == outPlayerId }
@@ -329,50 +314,75 @@ class LocalFantasyRepository(
             return@withContext ActionResult.Error("Le transfert doit respecter le poste (${Position.fromName(outPlayer.position).labelFr}).")
         }
 
-        // Multiple players per club are allowed per user request; enforce only 100M TND budget on priced players
+        // Enforce strict max 3 players per real-life club across the entire squad (starters + bench)
         val playersMap = playerDao.getAllPlayersOnce().associateBy { it.id }
-        val currentSpent = members.sumOf { playersMap[it.playerId]?.priceTnd ?: 0L }
-        val newSpent = currentSpent - (outPlayer.priceTnd ?: 0L) + (inPlayer.priceTnd ?: 0L)
+        val remainingSquadClubCodes = members
+            .filter { it.playerId != outPlayerId }
+            .mapNotNull { playersMap[it.playerId]?.clubCode }
+        if (SquadRules.wouldExceedClubLimit(remainingSquadClubCodes, inPlayer.clubCode)) {
+            return@withContext ActionResult.Error(SquadRules.MAX_CLUB_ERROR_MESSAGE)
+        }
+
+        val officialOutPrice = if (SampleDataProvider.officialPricesById.containsKey(outPlayer.id)) {
+            SampleDataProvider.officialPriceFor(outPlayer.id)
+        } else {
+            outPlayer.priceTnd
+        }
+        val officialInPrice = if (SampleDataProvider.officialPricesById.containsKey(inPlayer.id)) {
+            SampleDataProvider.officialPriceFor(inPlayer.id)
+        } else {
+            inPlayer.priceTnd
+        }
+
+        val currentSpent = members.sumOf { m ->
+            if (SampleDataProvider.officialPricesById.containsKey(m.playerId)) {
+                SampleDataProvider.officialPriceFor(m.playerId) ?: 0L
+            } else {
+                playersMap[m.playerId]?.priceTnd ?: 0L
+            }
+        }
+        val newSpent = currentSpent - (officialOutPrice ?: 0L) + (officialInPrice ?: 0L)
         if (newSpent > team.budgetTotalTnd) {
             val missing = newSpent - team.budgetTotalTnd
             return@withContext ActionResult.Error("Budget insuffisant : il manque ${BudgetFormatter.formatCompactTnd(missing)}.")
         }
 
-        val priceDelta = if (inPlayer.priceTnd != null && outPlayer.priceTnd != null) {
-            inPlayer.priceTnd - outPlayer.priceTnd
+        val priceDelta = if (officialInPrice != null && officialOutPrice != null) {
+            officialInPrice - officialOutPrice
         } else {
             null
         }
 
-        teamDao.removeTeamMember(outPlayerId)
-        teamDao.upsertTeamMember(
-            TeamMemberEntity(
-                playerId = inPlayerId,
-                isStarter = outMember.isStarter,
-                slotOrder = outMember.slotOrder,
-            )
-        )
-        teamDao.insertTransferLog(
-            TransferLogEntity(
-                outPlayerId = outPlayer.id,
-                outPlayerName = outPlayer.name,
-                inPlayerId = inPlayer.id,
-                inPlayerName = inPlayer.name,
-                priceDeltaTnd = priceDelta,
-                matchweekNumber = 3,
-                timestamp = System.currentTimeMillis(),
-            )
-        )
-
         val newCaptainId = if (team.captainPlayerId == outPlayerId) inPlayerId else team.captainPlayerId
         val newFreeTransfers = (team.freeTransfersRemaining - 1).coerceAtLeast(0)
-        teamDao.upsertUserTeam(
-            team.copy(
-                captainPlayerId = newCaptainId,
-                freeTransfersRemaining = newFreeTransfers,
-                updatedAt = System.currentTimeMillis(),
+        db.withTransaction {
+            teamDao.removeTeamMember(outPlayerId)
+            teamDao.upsertTeamMember(
+                TeamMemberEntity(
+                    playerId = inPlayerId,
+                    isStarter = outMember.isStarter,
+                    slotOrder = outMember.slotOrder,
+                )
             )
-        )
+            teamDao.insertTransferLog(
+                TransferLogEntity(
+                    outPlayerId = outPlayer.id,
+                    outPlayerName = outPlayer.name,
+                    inPlayerId = inPlayer.id,
+                    inPlayerName = inPlayer.name,
+                    priceDeltaTnd = priceDelta,
+                    matchweekNumber = 3,
+                    timestamp = System.currentTimeMillis(),
+                )
+            )
+            teamDao.upsertUserTeam(
+                team.copy(
+                    captainPlayerId = newCaptainId,
+                    freeTransfersRemaining = newFreeTransfers,
+                    updatedAt = System.currentTimeMillis(),
+                )
+            )
+        }
         syncCurrentUserScores()
         ActionResult.Success("Transfert validé : ${outPlayer.shortName} → ${inPlayer.shortName}")
     }

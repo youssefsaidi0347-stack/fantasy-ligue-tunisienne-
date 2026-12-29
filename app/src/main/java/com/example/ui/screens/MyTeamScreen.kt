@@ -5,6 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,6 +17,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -24,6 +27,7 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.SyncAlt
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -54,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.model.BudgetFormatter
 import com.example.data.model.Formation
 import com.example.data.model.Position
+import com.example.data.model.SquadRules
 import com.example.ui.components.ClubJerseyBadge
 import com.example.ui.components.FootballPitchView
 import com.example.ui.components.PlayerDetailSheet
@@ -61,6 +66,7 @@ import com.example.ui.components.PositionBadge
 import com.example.ui.components.ScreenTitleHeader
 import com.example.ui.components.SurfaceCard
 import com.example.ui.theme.BorderSubtle
+import com.example.ui.theme.ErrorRed
 import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.NavyBackground
 import com.example.ui.theme.NavyDeep
@@ -78,7 +84,6 @@ fun MyTeamScreen(
     state: FantasyUiState,
     onSelectFormation: (Formation) -> Unit,
     onSetCaptain: (String) -> Unit,
-    onEditPrice: (String, Long?) -> Unit,
     onSwapPlayerTap: (String) -> Unit,
     onCancelSwap: () -> Unit,
     onOpenTransferForPlayer: (String) -> Unit,
@@ -208,6 +213,77 @@ fun MyTeamScreen(
                             )
                         }
                     }
+
+                    if (state.clubDisplayCounts.isNotEmpty()) {
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            item {
+                                Text(
+                                    text = "MAX ${SquadRules.MAX_PLAYERS_PER_CLUB}/CLUB :",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = TextMuted,
+                                )
+                            }
+                            items(state.clubDisplayCounts, key = { "team_quota_${it.first}" }) { (code, count) ->
+                                val over = count > SquadRules.MAX_PLAYERS_PER_CLUB
+                                val full = count == SquadRules.MAX_PLAYERS_PER_CLUB
+                                Surface(
+                                    color = when {
+                                        over -> ErrorRed.copy(alpha = 0.2f)
+                                        full -> GoldAccent.copy(alpha = 0.16f)
+                                        else -> NavyDeep
+                                    },
+                                    shape = RoundedCornerShape(999.dp),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        when {
+                                            over -> ErrorRed.copy(alpha = 0.75f)
+                                            full -> GoldAccent.copy(alpha = 0.6f)
+                                            else -> BorderSubtle
+                                        },
+                                    ),
+                                ) {
+                                    Text(
+                                        text = "$code $count/${SquadRules.MAX_PLAYERS_PER_CLUB}",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = when {
+                                            over -> ErrorRed
+                                            full -> GoldAccent
+                                            else -> TextMuted
+                                        },
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (state.overLimitClubs.isNotEmpty()) {
+            item {
+                Surface(
+                    color = ErrorRed.copy(alpha = 0.15f),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, ErrorRed.copy(alpha = 0.65f)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    ) {
+                        Icon(Icons.Rounded.WarningAmber, contentDescription = null, tint = ErrorRed, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = SquadRules.MAX_CLUB_ERROR_MESSAGE,
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = ErrorRed,
+                        )
+                    }
                 }
             }
         }
@@ -226,35 +302,37 @@ fun MyTeamScreen(
                 ) {
                     Formation.entries.forEach { formation ->
                         val selected = state.formation == formation
-                        FilterChip(
-                            selected = selected,
+                        Surface(
                             onClick = { onSelectFormation(formation) },
-                            label = {
-                                Text(
-                                    text = formation.displayName,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    maxLines = 1,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                containerColor = NavySurfaceElevated,
-                                labelColor = TextMuted,
-                                selectedContainerColor = RoyalBlue,
-                                selectedLabelColor = GoldAccent,
-                            ),
-                            border = FilterChipDefaults.filterChipBorder(
-                                enabled = true,
-                                selected = selected,
-                                borderColor = BorderSubtle,
-                                selectedBorderColor = GoldAccent,
+                            color = if (selected) RoyalBlue else NavySurfaceElevated,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(
+                                width = 1.dp,
+                                color = if (selected) GoldAccent else BorderSubtle,
                             ),
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp)
                                 .testTag("formation_chip_${formation.displayName}"),
-                        )
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 4.dp),
+                            ) {
+                                Text(
+                                    text = formation.displayName,
+                                    color = if (selected) GoldAccent else TextMuted,
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    ),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -423,7 +501,6 @@ fun MyTeamScreen(
             isStarter = sp.isStarter,
             isCaptain = sp.isCaptain,
             onDismiss = { inspectedPlayer = null },
-            onEditPrice = { newPrice -> onEditPrice(freshPlayer.id, newPrice) },
             onSetCaptain = { onSetCaptain(freshPlayer.id) },
             onStartSwap = { onSwapPlayerTap(freshPlayer.id) },
             onTransferPlayer = { onOpenTransferForPlayer(freshPlayer.id) },

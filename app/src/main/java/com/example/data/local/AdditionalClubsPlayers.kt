@@ -2,7 +2,7 @@ package com.example.data.local
 
 /**
  * Effectifs des 8 clubs ajoutés pour la saison 2026-2027 (241 joueurs uniques).
- * - Les prix fantasy en TND sont fictifs, individualisés et modifiables :
+ * - Les prix fantasy officiels en TND sont fixes et réservés à l'administrateur :
  *   • Gardiens   : 2 à 8 M TND
  *   • Défenseurs : 2 à 9 M TND
  *   • Milieux    : 3 à 10 M TND

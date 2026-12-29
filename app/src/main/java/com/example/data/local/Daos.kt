@@ -100,6 +100,9 @@ interface TeamDao {
     @Query("SELECT * FROM transfer_logs ORDER BY timestamp DESC LIMIT 20")
     fun observeTransferLogs(): Flow<List<TransferLogEntity>>
 
+    @Query("SELECT * FROM transfer_logs ORDER BY timestamp DESC LIMIT 100")
+    suspend fun getTransferLogsOnce(): List<TransferLogEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTransferLog(log: TransferLogEntity)
 
@@ -174,11 +177,17 @@ interface LeagueDao {
     @Query("SELECT * FROM private_leagues ORDER BY createdAt DESC")
     fun observePrivateLeagues(): Flow<List<PrivateLeagueEntity>>
 
+    @Query("SELECT * FROM private_leagues ORDER BY createdAt DESC")
+    suspend fun getPrivateLeaguesOnce(): List<PrivateLeagueEntity>
+
     @Query("SELECT * FROM private_leagues WHERE UPPER(inviteCode) = UPPER(:code) LIMIT 1")
     suspend fun findLeagueByCode(code: String): PrivateLeagueEntity?
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertLeague(league: PrivateLeagueEntity): Long
+
+    @Query("DELETE FROM private_leagues")
+    suspend fun clearPrivateLeagues()
 
     @Query("SELECT * FROM league_members ORDER BY totalPoints DESC")
     fun observeAllLeagueMembers(): Flow<List<LeagueMemberEntity>>
@@ -191,6 +200,9 @@ interface LeagueDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertLeagueMember(member: LeagueMemberEntity)
+
+    @Query("DELETE FROM league_members")
+    suspend fun clearLeagueMembers()
 
     @Update
     suspend fun updateLeagueMember(member: LeagueMemberEntity)

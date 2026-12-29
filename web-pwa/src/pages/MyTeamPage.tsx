@@ -1,7 +1,14 @@
-import { useState } from 'react';
-import { ArrowLeftRight, Crown, RotateCcw } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { AlertTriangle, ArrowLeftRight, Crown, RotateCcw } from 'lucide-react';
 import type { Formation, Player, UserTeam } from '../types';
-import { FORMATION_COUNTS, formatTndShort, POSITION_COLORS } from '../utils/format';
+import {
+  FORMATION_COUNTS,
+  formatTndShort,
+  getSquadClubCounts,
+  MAX_CLUB_ERROR_MESSAGE,
+  MAX_PLAYERS_PER_CLUB,
+  POSITION_COLORS,
+} from '../utils/format';
 import { ClubLogo } from '../components/ClubLogo';
 
 interface MyTeamPageProps {
@@ -15,6 +22,7 @@ interface MyTeamPageProps {
   onRenameTeam: (name: string) => void;
   onResetTeam: () => void;
   onOpenTransfers: () => void;
+  onReplacePlayer: (playerId: string) => void;
 }
 
 const FORMATIONS: Formation[] = ['4-3-3', '4-4-2', '3-4-3', '3-5-2'];
@@ -30,6 +38,7 @@ export function MyTeamPage({
   onRenameTeam,
   onResetTeam,
   onOpenTransfers,
+  onReplacePlayer,
 }: MyTeamPageProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState(false);
@@ -44,6 +53,15 @@ export function MyTeamPage({
     .filter((m) => !m.isStarter)
     .map((m) => playersById.get(m.playerId))
     .filter((p): p is Player => Boolean(p));
+
+  const clubCounts = useMemo(
+    () => getSquadClubCounts(team.members, playersById),
+    [team.members, playersById]
+  );
+  const overLimitClubs = useMemo(
+    () => Array.from(clubCounts.values()).filter((c) => c.count > MAX_PLAYERS_PER_CLUB),
+    [clubCounts]
+  );
 
   const rows: Array<{ label: string; list: Player[] }> = [
     { label: 'FWD', list: starters.filter((p) => p.position === 'FWD') },
@@ -66,6 +84,9 @@ export function MyTeamPage({
   };
 
   const selectedPlayer = selectedId ? playersById.get(selectedId) || null : null;
+  const selectedIsStarter = selectedId
+    ? team.members.some((m) => m.playerId === selectedId && m.isStarter)
+    : false;
   const starterCount =
     FORMATION_COUNTS[team.formation].GK +
     FORMATION_COUNTS[team.formation].DEF +
@@ -127,7 +148,58 @@ export function MyTeamPage({
             </button>
           ))}
         </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+          <span style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--text-subtle)', marginRight: 2 }}>
+            MAX {MAX_PLAYERS_PER_CLUB}/CLUB :
+          </span>
+          {Array.from(clubCounts.values())
+            .sort((a, b) => b.count - a.count || a.code.localeCompare(b.code))
+            .map((entry) => {
+              const over = entry.count > MAX_PLAYERS_PER_CLUB;
+              const full = entry.count === MAX_PLAYERS_PER_CLUB;
+              return (
+                <span
+                  key={entry.code}
+                  style={{
+                    fontSize: '0.64rem',
+                    fontWeight: 800,
+                    padding: '2px 7px',
+                    borderRadius: 999,
+                    border: `1px solid ${over ? 'rgba(239,90,90,0.75)' : full ? 'rgba(240,194,75,0.6)' : 'rgba(114,152,206,0.25)'}`,
+                    background: over ? 'rgba(239,90,90,0.16)' : full ? 'rgba(240,194,75,0.14)' : 'rgba(255,255,255,0.04)',
+                    color: over ? '#FF8F8F' : full ? 'var(--gold-soft)' : 'var(--text-muted)',
+                  }}
+                >
+                  {entry.code} {entry.count}/{MAX_PLAYERS_PER_CLUB}
+                </span>
+              );
+            })}
+        </div>
       </div>
+
+      {overLimitClubs.length > 0 && (
+        <div
+          className="card"
+          role="alert"
+          style={{
+            borderColor: 'rgba(239,90,90,0.75)',
+            background: 'rgba(239,90,90,0.14)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+            padding: '10px 14px',
+            fontSize: '0.8rem',
+            fontWeight: 700,
+            color: '#FFD0D0',
+          }}
+        >
+          <AlertTriangle size={18} color="#EF5A5A" />
+          <span>
+            {MAX_CLUB_ERROR_MESSAGE} ({overLimitClubs.map((c) => `${c.code}: ${c.count}/${MAX_PLAYERS_PER_CLUB}`).join(', ')})
+          </span>
+        </div>
+      )}
 
       {/* Selected Player Action Bar */}
       {selectedPlayer && (
@@ -149,17 +221,29 @@ export function MyTeamPage({
               Touchez un autre joueur de même poste pour échanger.
             </div>
           </div>
-          <div style={{ display: 'flex', gap: 6 }}>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             <button
               className="btn btn-gold"
               style={{ minHeight: 38, padding: '6px 12px', fontSize: '0.78rem' }}
               onClick={() => {
-                onSetCaptain(selectedPlayer.id);
+                onReplacePlayer(selectedPlayer.id);
                 setSelectedId(null);
               }}
             >
-              <Crown size={14} /> Capitaine (×2)
+              <ArrowLeftRight size={14} /> Replace Player
             </button>
+            {selectedIsStarter && selectedPlayer.id !== team.captainPlayerId && (
+              <button
+                className="btn btn-ghost"
+                style={{ minHeight: 38, padding: '6px 12px', fontSize: '0.78rem', borderColor: 'rgba(240,194,75,0.55)', color: 'var(--gold-soft)' }}
+                onClick={() => {
+                  onSetCaptain(selectedPlayer.id);
+                  setSelectedId(null);
+                }}
+              >
+                <Crown size={14} /> Capitaine (×2)
+              </button>
+            )}
             <button
               className="btn btn-ghost"
               style={{ minHeight: 38, padding: '6px 12px', fontSize: '0.78rem' }}

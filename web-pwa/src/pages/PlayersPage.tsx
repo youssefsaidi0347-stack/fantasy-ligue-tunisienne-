@@ -1,25 +1,44 @@
 import { useMemo, useState } from 'react';
-import { Pencil, Search } from 'lucide-react';
-import type { Club, Player, Position } from '../types';
-import { formatTndShort, POSITION_COLORS, POSITION_LABELS } from '../utils/format';
+import { ArrowLeftRight, Lock, Search } from 'lucide-react';
+import type { Club, Player, Position, UserTeam } from '../types';
+import {
+  formatTndShort,
+  getSquadClubCounts,
+  MAX_PLAYERS_PER_CLUB,
+  normalizeClubKey,
+  POSITION_COLORS,
+  POSITION_LABELS,
+} from '../utils/format';
 import { ClubLogo } from '../components/ClubLogo';
 
 interface PlayersPageProps {
   clubs: Club[];
   players: Player[];
+  team: UserTeam;
+  playersById: Map<string, Player>;
   teamIds: Set<string>;
-  onUpdatePrice: (playerId: string, newPriceTnd: number) => void;
+  onReplacePlayer: (playerId: string) => void;
 }
 
 const POSITIONS: Array<Position | 'ALL'> = ['ALL', 'GK', 'DEF', 'MID', 'FWD'];
 
-export function PlayersPage({ clubs, players, teamIds, onUpdatePrice }: PlayersPageProps) {
+export function PlayersPage({
+  clubs,
+  players,
+  team,
+  playersById,
+  teamIds,
+  onReplacePlayer,
+}: PlayersPageProps) {
   const [query, setQuery] = useState('');
   const [pos, setPos] = useState<Position | 'ALL'>('ALL');
   const [clubCode, setClubCode] = useState<string>('ALL');
   const [sortBy, setSortBy] = useState<'price_desc' | 'price_asc' | 'pts_desc' | 'name'>('price_desc');
-  const [editing, setEditing] = useState<Player | null>(null);
-  const [draftMillions, setDraftMillions] = useState('');
+
+  const clubCounts = useMemo(
+    () => getSquadClubCounts(team.members, playersById),
+    [team.members, playersById]
+  );
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -54,7 +73,7 @@ export function PlayersPage({ clubs, players, teamIds, onUpdatePrice }: PlayersP
               MERCATO & JOUEURS <span style={{ color: 'var(--gold)' }}>({filtered.length})</span>
             </h1>
             <div style={{ fontSize: '0.73rem', color: 'var(--text-muted)', marginTop: 2 }}>
-              16 clubs officiels • Prix fantasy TND modifiables
+              16 clubs officiels • Max {MAX_PLAYERS_PER_CLUB} joueurs/club • Prix officiels fixes
             </div>
           </div>
           <select
@@ -104,15 +123,18 @@ export function PlayersPage({ clubs, players, teamIds, onUpdatePrice }: PlayersP
           >
             16 clubs
           </button>
-          {clubs.map((c) => (
-            <button
-              key={c.code}
-              className={`chip ${clubCode === c.code ? 'active' : ''}`}
-              onClick={() => setClubCode(c.code)}
-            >
-              {c.code}
-            </button>
-          ))}
+          {clubs.map((c) => {
+            const count = clubCounts.get(normalizeClubKey(c.code))?.count ?? 0;
+            return (
+              <button
+                key={c.code}
+                className={`chip ${clubCode === c.code ? 'active' : ''}`}
+                onClick={() => setClubCode(c.code)}
+              >
+                {c.code}{count > 0 ? ` (${count}/${MAX_PLAYERS_PER_CLUB})` : ''}
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -120,6 +142,8 @@ export function PlayersPage({ clubs, players, teamIds, onUpdatePrice }: PlayersP
       <div className="grid-cards">
         {filtered.map((p) => {
           const inTeam = teamIds.has(p.id);
+          const clubCount = clubCounts.get(normalizeClubKey(p.clubCode))?.count ?? 0;
+          const clubFull = !inTeam && clubCount >= MAX_PLAYERS_PER_CLUB;
           const posColor = POSITION_COLORS[p.position];
           return (
             <div
@@ -155,6 +179,21 @@ export function PlayersPage({ clubs, players, teamIds, onUpdatePrice }: PlayersP
                       TITU/BANC
                     </span>
                   )}
+                  {clubFull && (
+                    <span
+                      style={{
+                        fontSize: '0.58rem',
+                        fontWeight: 800,
+                        padding: '2px 6px',
+                        borderRadius: 999,
+                        background: 'rgba(239,90,90,0.2)',
+                        border: '1px solid rgba(239,90,90,0.55)',
+                        color: '#FF9A9A',
+                      }}
+                    >
+                      MAX {clubCount}/{MAX_PLAYERS_PER_CLUB}
+                    </span>
+                  )}
                 </div>
                 <div style={{ fontSize: '0.73rem', color: 'var(--text-muted)', display: 'flex', gap: 6, alignItems: 'center', marginTop: 2 }}>
                   <span
@@ -184,61 +223,32 @@ export function PlayersPage({ clubs, players, teamIds, onUpdatePrice }: PlayersP
                 <span className="font-display" style={{ fontWeight: 900, color: 'var(--gold)', fontSize: '1.15rem', lineHeight: 1 }}>
                   {formatTndShort(p.priceTnd)}
                 </span>
-                <button
-                  className="btn btn-ghost"
-                  style={{ minHeight: 30, padding: '4px 9px', fontSize: '0.7rem' }}
-                  onClick={() => {
-                    setEditing(p);
-                    setDraftMillions(String(p.priceTnd / 1_000_000));
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
+                    fontSize: '0.62rem',
+                    fontWeight: 700,
+                    color: 'var(--text-subtle)',
                   }}
                 >
-                  <Pencil size={12} /> Prix
-                </button>
+                  <Lock size={11} /> Prix fixe
+                </span>
+                {inTeam && (
+                  <button
+                    className="btn btn-gold"
+                    style={{ minHeight: 32, padding: '4px 9px', fontSize: '0.68rem', marginTop: 2 }}
+                    onClick={() => onReplacePlayer(p.id)}
+                  >
+                    <ArrowLeftRight size={12} /> Replace Player
+                  </button>
+                )}
               </div>
             </div>
           );
         })}
       </div>
-
-      {editing && (
-        <div className="modal-backdrop" onClick={() => setEditing(null)}>
-          <div className="modal-sheet" onClick={(e) => e.stopPropagation()}>
-            <h3 className="font-display" style={{ fontSize: '1.4rem', fontWeight: 900 }}>
-              Modifier le prix • {editing.name}
-            </h3>
-            <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-              {POSITION_LABELS[editing.position]} • {editing.club} (en millions TND)
-            </p>
-            <input
-              type="number"
-              step="0.5"
-              min="1"
-              max="20"
-              className="input"
-              value={draftMillions}
-              onChange={(e) => setDraftMillions(e.target.value)}
-            />
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button className="btn btn-ghost" style={{ flex: 1 }} onClick={() => setEditing(null)}>
-                Annuler
-              </button>
-              <button
-                className="btn btn-gold"
-                style={{ flex: 1 }}
-                onClick={() => {
-                  const val = parseFloat(draftMillions);
-                  if (!Number.isNaN(val) && val >= 1 && val <= 25) {
-                    onUpdatePrice(editing.id, Math.round(val * 1_000_000));
-                  }
-                  setEditing(null);
-                }}
-              >
-                Enregistrer
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

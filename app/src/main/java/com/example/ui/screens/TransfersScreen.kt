@@ -15,22 +15,34 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.SyncAlt
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.local.PlayerEntity
 import com.example.data.model.BudgetFormatter
 import com.example.data.model.Position
+import com.example.data.model.SquadRules
 import com.example.ui.components.ClubJerseyBadge
 import com.example.ui.components.PositionBadge
 import com.example.ui.components.ScreenTitleHeader
@@ -67,14 +80,53 @@ fun TransfersScreen(
 ) {
     val outPlayer = state.squad.firstOrNull { it.player.id == state.transferOutPlayerId }?.player
     val squadIds = state.squadPlayerIds
+    var searchQuery by remember(outPlayer?.id) { mutableStateOf("") }
+    var clubFilter by remember(outPlayer?.id) { mutableStateOf<String?>(null) }
+    var affordableOnly by remember(outPlayer?.id) { mutableStateOf(false) }
 
-    val replacementCandidates: List<PlayerEntity> = if (outPlayer != null) {
-        val pos = Position.fromName(outPlayer.position)
-        state.allPlayers
-            .filter { it.id !in squadIds && Position.fromName(it.position) == pos }
-            .sortedWith(compareBy<PlayerEntity> { it.club }.thenBy { it.name })
-    } else {
-        emptyList()
+    val availableClubCodes = remember(state.allPlayers, outPlayer?.id) {
+        if (outPlayer == null) emptyList()
+        else {
+            val pos = Position.fromName(outPlayer.position)
+            state.allPlayers
+                .filter { it.id !in squadIds && Position.fromName(it.position) == pos }
+                .map { it.clubCode }
+                .distinct()
+                .sorted()
+        }
+    }
+
+    val replacementCandidates: List<PlayerEntity> = remember(
+        state.allPlayers,
+        outPlayer?.id,
+        squadIds,
+        searchQuery,
+        clubFilter,
+        affordableOnly,
+        state.budgetRemainingTnd,
+    ) {
+        if (outPlayer != null) {
+            val pos = Position.fromName(outPlayer.position)
+            val q = searchQuery.trim().lowercase()
+            val maxSpend = state.budgetRemainingTnd + (outPlayer.priceTnd ?: 0L)
+            state.allPlayers
+                .filter { p ->
+                    if (p.id in squadIds || Position.fromName(p.position) != pos) return@filter false
+                    if (clubFilter != null && p.clubCode != clubFilter) return@filter false
+                    if (affordableOnly && (p.priceTnd ?: 0L) > maxSpend) return@filter false
+                    if (q.isNotEmpty() &&
+                        !p.name.lowercase().contains(q) &&
+                        !p.club.lowercase().contains(q) &&
+                        !p.clubCode.lowercase().contains(q)
+                    ) {
+                        return@filter false
+                    }
+                    true
+                }
+                .sortedWith(compareByDescending<PlayerEntity> { it.priceTnd ?: -1L }.thenBy { it.name })
+        } else {
+            emptyList()
+        }
     }
 
     LazyColumn(
@@ -87,34 +139,97 @@ fun TransfersScreen(
         item {
             ScreenTitleHeader(
                 title = "Transferts",
-                subtitle = "15 joueurs • Plusieurs joueurs par club autorisés",
+                subtitle = "15 joueurs • Max ${SquadRules.MAX_PLAYERS_PER_CLUB} joueurs par club",
             )
         }
 
         // Budget & free transfers summary
         item {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                StatMetricTile(
-                    label = "Budget restant",
-                    value = BudgetFormatter.formatCompactTnd(state.budgetRemainingTnd),
-                    accent = SuccessGreen,
-                    modifier = Modifier.weight(1f),
-                )
-                StatMetricTile(
-                    label = "Prix définis",
-                    value = "${15 - state.unpricedSquadCount}/15",
-                    accent = GoldAccent,
-                    modifier = Modifier.weight(1f),
-                )
-                StatMetricTile(
-                    label = "Gratuits",
-                    value = "${state.userTeam?.freeTransfersRemaining ?: 0}",
-                    accent = TextWhite,
-                    modifier = Modifier.weight(0.75f),
-                )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    StatMetricTile(
+                        label = "Budget restant",
+                        value = BudgetFormatter.formatCompactTnd(state.budgetRemainingTnd),
+                        accent = SuccessGreen,
+                        modifier = Modifier.weight(1f),
+                    )
+                    StatMetricTile(
+                        label = "Prix définis",
+                        value = "${15 - state.unpricedSquadCount}/15",
+                        accent = GoldAccent,
+                        modifier = Modifier.weight(1f),
+                    )
+                    StatMetricTile(
+                        label = "Gratuits",
+                        value = "${state.userTeam?.freeTransfersRemaining ?: 0}",
+                        accent = TextWhite,
+                        modifier = Modifier.weight(0.75f),
+                    )
+                }
+
+                if (state.clubDisplayCounts.isNotEmpty()) {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        items(state.clubDisplayCounts, key = { "quota_${it.first}" }) { (code, count) ->
+                            val over = count > SquadRules.MAX_PLAYERS_PER_CLUB
+                            val full = count == SquadRules.MAX_PLAYERS_PER_CLUB
+                            Surface(
+                                color = when {
+                                    over -> ErrorRed.copy(alpha = 0.2f)
+                                    full -> GoldAccent.copy(alpha = 0.16f)
+                                    else -> NavySurface
+                                },
+                                shape = RoundedCornerShape(999.dp),
+                                border = BorderStroke(
+                                    1.dp,
+                                    when {
+                                        over -> ErrorRed.copy(alpha = 0.75f)
+                                        full -> GoldAccent.copy(alpha = 0.6f)
+                                        else -> BorderSubtle
+                                    },
+                                ),
+                            ) {
+                                Text(
+                                    text = "$code $count/${SquadRules.MAX_PLAYERS_PER_CLUB}",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = when {
+                                        over -> ErrorRed
+                                        full -> GoldAccent
+                                        else -> TextMuted
+                                    },
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (state.overLimitClubs.isNotEmpty()) {
+                    Surface(
+                        color = ErrorRed.copy(alpha = 0.15f),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, ErrorRed.copy(alpha = 0.65f)),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        ) {
+                            Icon(Icons.Rounded.WarningAmber, contentDescription = null, tint = ErrorRed, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = SquadRules.MAX_CLUB_ERROR_MESSAGE,
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = ErrorRed,
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -176,7 +291,7 @@ fun TransfersScreen(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Rounded.SwapHoriz, contentDescription = null, tint = TextMuted, modifier = Modifier.size(14.dp))
                                 Text(
-                                    text = "Remplacer",
+                                    text = "Replace Player",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = TextMuted,
                                 )
@@ -199,7 +314,7 @@ fun TransfersScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "JOUEUR SORTANT",
+                                text = "REPLACE PLAYER • ${Position.fromName(outPlayer.position).pluralFr.uppercase()}",
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                 color = GoldAccent,
                             )
@@ -226,6 +341,98 @@ fun TransfersScreen(
             }
 
             item {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = {
+                        Text(
+                            "Rechercher un ${Position.fromName(outPlayer.position).labelFr.lowercase()} ou un club…",
+                            color = TextMuted,
+                        )
+                    },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = GoldAccent) },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Effacer", tint = TextMuted)
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = NavySurface,
+                        unfocusedContainerColor = NavySurface,
+                        focusedBorderColor = GoldAccent,
+                        unfocusedBorderColor = BorderSubtle,
+                        focusedTextColor = TextWhite,
+                        unfocusedTextColor = TextWhite,
+                        cursorColor = GoldAccent,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("transfers_search_input"),
+                )
+            }
+
+            item {
+                val maxSpend = state.budgetRemainingTnd + (outPlayer.priceTnd ?: 0L)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item {
+                        FilterChip(
+                            selected = affordableOnly,
+                            onClick = { affordableOnly = !affordableOnly },
+                            label = { Text("Budget ≤ ${BudgetFormatter.formatCompactTnd(maxSpend)}", maxLines = 1) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = NavySurface,
+                                labelColor = TextMuted,
+                                selectedContainerColor = RoyalBlue,
+                                selectedLabelColor = GoldAccent,
+                            ),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("transfers_affordable_chip"),
+                        )
+                    }
+                    item {
+                        FilterChip(
+                            selected = clubFilter == null,
+                            onClick = { clubFilter = null },
+                            label = { Text("Tous (${availableClubCodes.size})", maxLines = 1) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = NavySurface,
+                                labelColor = TextMuted,
+                                selectedContainerColor = RoyalBlue,
+                                selectedLabelColor = GoldAccent,
+                            ),
+                            modifier = Modifier.height(48.dp),
+                        )
+                    }
+                    items(availableClubCodes, key = { "tclub_$it" }) { code ->
+                        val selected = clubFilter == code
+                        val count = state.clubCountFor(code)
+                        FilterChip(
+                            selected = selected,
+                            onClick = { clubFilter = if (selected) null else code },
+                            label = {
+                                Text(
+                                    text = if (count > 0) "$code ($count/${SquadRules.MAX_PLAYERS_PER_CLUB})" else code,
+                                    maxLines = 1,
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = NavySurface,
+                                labelColor = TextMuted,
+                                selectedContainerColor = RoyalBlue,
+                                selectedLabelColor = GoldAccent,
+                            ),
+                            modifier = Modifier.height(48.dp),
+                        )
+                    }
+                }
+            }
+
+            item {
                 val maxSpend = state.budgetRemainingTnd + (outPlayer.priceTnd ?: 0L)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -233,7 +440,7 @@ fun TransfersScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "2. REMPLAÇANTS (${Position.fromName(outPlayer.position).pluralFr.uppercase()})",
+                        text = "2. REMPLAÇANTS (${replacementCandidates.size})",
                         style = MaterialTheme.typography.labelMedium,
                         color = GoldAccent,
                     )
@@ -245,14 +452,51 @@ fun TransfersScreen(
                 }
             }
 
+            if (replacementCandidates.isEmpty()) {
+                item {
+                    SurfaceCard(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(20.dp),
+                        ) {
+                            Text(
+                                text = "Aucun remplaçant trouvé",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = TextWhite,
+                            )
+                            Text(
+                                text = "Essayez un autre filtre ou club.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextMuted,
+                            )
+                        }
+                    }
+                }
+            }
+
             items(replacementCandidates, key = { "in_${it.id}" }) { candidate ->
                 val outPrice = outPlayer.priceTnd ?: 0L
                 val inPrice = candidate.priceTnd ?: 0L
                 val priceDelta = inPrice - outPrice
                 val canAfford = (state.budgetRemainingTnd - priceDelta) >= 0
+                val squadClubsExcludingOut = state.squad
+                    .filter { it.player.id != outPlayer.id }
+                    .map { it.player.clubCode }
+                val clubLimitReached = SquadRules.wouldExceedClubLimit(
+                    squadClubCodesExcludingOut = squadClubsExcludingOut,
+                    incomingClubCode = candidate.clubCode,
+                )
+                val existingClubCount = state.clubCountFor(candidate.clubCode)
+                val isSelectable = canAfford && !clubLimitReached
 
                 SurfaceCard(
-                    borderColor = if (canAfford) BorderSubtle else ErrorRed.copy(alpha = 0.4f),
+                    borderColor = when {
+                        clubLimitReached -> ErrorRed.copy(alpha = 0.55f)
+                        !canAfford -> ErrorRed.copy(alpha = 0.4f)
+                        else -> BorderSubtle
+                    },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
@@ -270,29 +514,31 @@ fun TransfersScreen(
                             Text(
                                 text = candidate.name,
                                 style = MaterialTheme.typography.titleMedium,
-                                color = if (canAfford) TextWhite else TextMuted,
+                                color = if (isSelectable) TextWhite else TextMuted,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = "${candidate.club} • ${candidate.priceTnd?.let { BudgetFormatter.formatCompactTnd(it) } ?: "Prix : À vérifier"}",
+                                text = "${candidate.club} ($existingClubCount/${SquadRules.MAX_PLAYERS_PER_CLUB}) • ${candidate.priceTnd?.let { BudgetFormatter.formatCompactTnd(it) } ?: "Prix : À vérifier"}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextMuted,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                            val projectedRemaining = state.budgetRemainingTnd - priceDelta
                             val statusText = when {
-                                !canAfford -> "Budget insuffisant (${BudgetFormatter.formatCompactTnd(state.budgetRemainingTnd - priceDelta)})"
-                                candidate.priceTnd == null || outPlayer.priceTnd == null -> "Prix à vérifier • modifiable dans Joueurs"
-                                priceDelta > 0 -> "Coût : +${BudgetFormatter.formatCompactTnd(priceDelta)}"
-                                priceDelta < 0 -> "Économie : ${BudgetFormatter.formatCompactTnd(-priceDelta)}"
-                                else -> "Même prix"
+                                clubLimitReached -> SquadRules.MAX_CLUB_ERROR_MESSAGE
+                                !canAfford -> "Budget insuffisant (${BudgetFormatter.formatCompactTnd(projectedRemaining)})"
+                                candidate.priceTnd == null || outPlayer.priceTnd == null -> "Prix officiel fixe (en attente)"
+                                priceDelta > 0 -> "Coût : +${BudgetFormatter.formatCompactTnd(priceDelta)} • Reste : ${BudgetFormatter.formatCompactTnd(projectedRemaining)}"
+                                priceDelta < 0 -> "Économie : ${BudgetFormatter.formatCompactTnd(-priceDelta)} • Reste : ${BudgetFormatter.formatCompactTnd(projectedRemaining)}"
+                                else -> "Même prix • Reste : ${BudgetFormatter.formatCompactTnd(projectedRemaining)}"
                             }
                             Text(
                                 text = statusText,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = when {
-                                    !canAfford -> ErrorRed
+                                    clubLimitReached || !canAfford -> ErrorRed
                                     candidate.priceTnd == null || outPlayer.priceTnd == null -> GoldAccent
                                     priceDelta <= 0 -> SuccessGreen
                                     else -> GoldAccent
@@ -302,10 +548,18 @@ fun TransfersScreen(
                         Spacer(modifier = Modifier.width(8.dp))
                         Button(
                             onClick = { onExecuteTransfer(outPlayer.id, candidate.id) },
-                            enabled = canAfford,
+                            enabled = canAfford || clubLimitReached,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = if (canAfford) GoldAccent else NavySurfaceElevated,
-                                contentColor = NavyDeep,
+                                containerColor = when {
+                                    clubLimitReached -> ErrorRed.copy(alpha = 0.22f)
+                                    canAfford -> GoldAccent
+                                    else -> NavySurfaceElevated
+                                },
+                                contentColor = when {
+                                    clubLimitReached -> ErrorRed
+                                    canAfford -> NavyDeep
+                                    else -> TextMuted
+                                },
                                 disabledContainerColor = NavySurfaceElevated,
                                 disabledContentColor = TextMuted,
                             ),
@@ -315,9 +569,13 @@ fun TransfersScreen(
                                 .height(48.dp)
                                 .testTag("transfer_confirm_${candidate.id}"),
                         ) {
-                            Icon(Icons.Rounded.SyncAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(
+                                imageVector = if (clubLimitReached) Icons.Rounded.Lock else Icons.Rounded.SyncAlt,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Signer", fontWeight = FontWeight.Bold)
+                            Text(if (clubLimitReached) "Max 3" else "Signer", fontWeight = FontWeight.Bold)
                         }
                     }
                 }

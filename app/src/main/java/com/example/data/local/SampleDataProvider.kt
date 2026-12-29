@@ -7,7 +7,7 @@ import com.example.data.model.Position
 /**
  * Base des 16 clubs officiels et des 433 joueurs (192 initiaux + 241 ajoutés).
  * - Aucun joueur fictif ajouté.
- * - Prix fantasy individualisés en TND selon le poste et le profil (modifiables par l'utilisateur) :
+ * - Prix fantasy officiels fixes en TND selon le poste et le profil (réservés à l'administrateur) :
  *   • Gardiens   : 2M (remplaçant), 3-4M (bon), 5-6M (excellent), 7-8M (superstar)
  *   • Défenseurs : 2-3M (moyen), 4-5M (bon), 6-7M (excellent), 8-9M (superstar / offensif)
  *   • Milieux    : 3-4M (moyen), 5-6M (bon), 7-8M (excellent), 9-10M (superstar)
@@ -66,7 +66,7 @@ object SampleDataProvider {
     ): List<PlayerEntity> {
         fun makeList(entries: List<Pair<String, Double>>, pos: Position): List<PlayerEntity> =
             entries.mapIndexed { idx, (name, priceMillions) ->
-                val note = notesByName[name] ?: "Prix fantasy estimé (modifiable) • Stats à vérifier"
+                val note = notesByName[name] ?: "Prix officiel fixe • Stats à vérifier"
                 PlayerEntity(
                     id = "${prefix}_${pos.name.lowercase()}_${(idx + 1).toString().padStart(2, '0')}",
                     name = name,
@@ -440,7 +440,7 @@ object SampleDataProvider {
     val defaultTeamMembers = listOf(
         // Starters (11) for 4-3-3: 1 GK, 4 DEF, 3 MID, 3 FWD
         TeamMemberEntity("est_gk_01", true, 0),   // Amenallah Memmiche (7.5M)
-        TeamMemberEntity("est_def_01", true, 1),  // Mohamed Ben Ali (7.0M)
+        TeamMemberEntity("usmo_def_01", true, 1), // Mahmoud Ghorbel (6.5M, USMo)
         TeamMemberEntity("css_def_01", true, 2),  // Ali Maaloul (8.5M)
         TeamMemberEntity("ess_def_01", true, 3),  // Wajdi Kechrida (6.5M)
         TeamMemberEntity("ca_def_04", true, 4),   // Ghaith Zaalouni (5.5M)
@@ -464,4 +464,10 @@ object SampleDataProvider {
     val leaderboardEntries = listOf(
         LeaderboardEntryEntity("lb_user", 1, 1, 1, "Mon Équipe Fantasy", "Entraîneur", "Ligue Tunisienne", 0, 0, true),
     )
+
+    val officialPricesById: Map<String, Long?> by lazy {
+        players.associate { it.id to it.priceTnd }
+    }
+
+    fun officialPriceFor(playerId: String): Long? = officialPricesById[playerId]
 }

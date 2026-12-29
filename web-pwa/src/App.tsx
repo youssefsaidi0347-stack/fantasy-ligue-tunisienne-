@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { User } from 'firebase/auth';
 import {
   Calendar,
   Home,
+  Newspaper,
   Play,
   Shield,
   Trophy,
@@ -22,8 +24,23 @@ import type {
   TabId,
   UserTeam,
 } from './types';
-import { FORMATION_COUNTS, TOTAL_BUDGET_TND } from './utils/format';
+import {
+  FORMATION_COUNTS,
+  MAX_CLUB_ERROR_MESSAGE,
+  TOTAL_BUDGET_TND,
+  wouldExceedClubLimit,
+} from './utils/format';
+import { enforceOfficialPrices, getOfficialPlayerPrice } from './data/officialPrices';
 import { storage } from './services/storage';
+import {
+  handleRedirectSignInResult,
+  saveLeagueToCloud,
+  saveTeamToCloud,
+  saveTransferToCloud,
+  signOutFromGoogle,
+  subscribeAuth,
+  syncUserOnLogin,
+} from './services/firebase';
 import { stadiumAudio } from './services/audio';
 import {
   fetchFixtureEvents,
@@ -45,7 +62,19 @@ import { PlayersPage } from './pages/PlayersPage';
 import { MatchweeksPage } from './pages/MatchweeksPage';
 import { TransfersPage } from './pages/TransfersPage';
 import { LeaderboardAndLeaguesPage } from './pages/LeaderboardAndLeaguesPage';
+import { NewsPage } from './pages/NewsPage';
+import { fetchNews, notifyImportantNewsWeb } from './services/newsService';
 import { SettingsModal } from './components/SettingsModal';
+import { AuthGate } from './components/AuthGate';
+import { MandatoryUpdateScreen } from './components/MandatoryUpdateScreen';
+import { AdminVersionModal } from './components/AdminVersionModal';
+import {
+  fetchVersionConfigOnce,
+  isAdminEmail,
+  isUpdateRequired,
+  subscribeVersionConfig,
+  type AppVersionConfig,
+} from './services/versionManager';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -61,14 +90,17 @@ const defaultTeam: UserTeam = rawData.defaultTeam as UserTeam;
 export default function App() {
   const [tab, setTab] = useState<TabId>(() => {
     const t = new URLSearchParams(window.location.search).get('tab');
-    if (t === 'team' || t === 'players' || t === 'matchweeks' || t === 'leaderboard') return t;
+    if (t === 'team' || t === 'players' || t === 'matchweeks' || t === 'leaderboard' || t === 'news') return t;
     return 'home';
   });
-  const [players, setPlayers] = useState<Player[]>(() => storage.loadPlayers() || initialPlayers);
+  const [players, setPlayers] = useState<Player[]>(() =>
+    enforceOfficialPrices(storage.loadPlayers() || initialPlayers)
+  );
   const [fixtures, setFixtures] = useState<Fixture[]>(() => storage.loadFixtures() || initialFixtures);
   const [team, setTeam] = useState<UserTeam>(() => storage.loadTeam() || defaultTeam);
   const [leagues, setLeagues] = useState<PrivateLeague[]>(() => storage.loadLeagues());
   const [selectedMw, setSelectedMw] = useState<number>(12);
+  const [transferOutId, setTransferOutId] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [audioPrefs, setAudioPrefs] = useState<AudioPrefs>(() => storage.loadAudioPrefs());
@@ -87,13 +119,140 @@ export default function App() {
   const processedKeysRef = useRef<Set<string>>(storage.loadProcessedEvents());
   const playersRef = useRef(players);
   const fixturesRef = useRef(fixtures);
+  const teamRef = useRef(team);
+  const leaguesRef = useRef(leagues);
+  const cloudSyncedUidRef = useRef<string | null>(null);
   playersRef.current = players;
   fixturesRef.current = fixtures;
+  teamRef.current = team;
+  leaguesRef.current = leagues;
+
+  const [authUser, setAuthUser] = useState<User | null>(null);
+  const [authChecking, setAuthChecking] = useState(true);
+  const [cloudSyncing, setCloudSyncing] = useState(false);
+  const [cloudSyncStatus, setCloudSyncStatus] = useState<string | null>(null);
+  const [versionConfig, setVersionConfig] = useState<AppVersionConfig | null>(null);
+  const [checkingVersion, setCheckingVersion] = useState(false);
+  const [showAdminVersionModal, setShowAdminVersionModal] = useState(false);
+
+  const recheckVersion = useCallback(async () => {
+    setCheckingVersion(true);
+    try {
+      const latest = await fetchVersionConfigOnce();
+      if (latest) setVersionConfig(latest);
+    } finally {
+      setCheckingVersion(false);
+    }
+  }, []);
+
+  // Real-time remote version config check (blocks outdated PWA even before sign-in)
+  useEffect(() => {
+    const unsub = subscribeVersionConfig((cfg) => {
+      if (cfg) setVersionConfig(cfg);
+    });
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void recheckVersion();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      unsub();
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [recheckVersion]);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
     window.setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 3200);
   }, []);
+
+  const computePointsForTeam = useCallback((target: UserTeam) => {
+    const map = new Map(playersRef.current.map((p) => [p.id, p]));
+    let weeklyPoints = 0;
+    let totalPoints = 0;
+    for (const m of target.members) {
+      if (!m.isStarter) continue;
+      const p = map.get(m.playerId);
+      if (!p) continue;
+      const mult = p.id === target.captainPlayerId ? 2 : 1;
+      weeklyPoints += (p.lastWeekPoints ?? 0) * mult;
+      totalPoints += (p.fantasyPoints ?? 0) * mult;
+    }
+    return { weeklyPoints, totalPoints };
+  }, []);
+
+  const pushTeamUpdate = useCallback(
+    (updatedTeam: UserTeam) => {
+      const uid = authUser?.uid;
+      if (!uid || cloudSyncedUidRef.current !== uid) return;
+      const pts = computePointsForTeam(updatedTeam);
+      void saveTeamToCloud(uid, updatedTeam, pts.weeklyPoints, pts.totalPoints).then((ok) => {
+        setCloudSyncStatus(
+          ok ? 'Sauvegardé dans le cloud' : 'Sauvegarde locale • Sync cloud en attente'
+        );
+      });
+    },
+    [authUser?.uid, computePointsForTeam]
+  );
+
+  // Firebase Auth listener + non-destructive cloud sync on login
+  useEffect(() => {
+    void handleRedirectSignInResult();
+    const unsub = subscribeAuth((user) => {
+      setAuthUser(user);
+      setAuthChecking(false);
+      if (!user) {
+        cloudSyncedUidRef.current = null;
+        setCloudSyncStatus(null);
+        return;
+      }
+      if (cloudSyncedUidRef.current === user.uid) return;
+      setCloudSyncing(true);
+      setCloudSyncStatus('Synchronisation avec le cloud…');
+      const playersMap = new Map(playersRef.current.map((p) => [p.id, p]));
+      const localTeamSnapshot = storage.loadTeam() || teamRef.current;
+      const localLeaguesSnapshot = storage.loadLeagues();
+      void syncUserOnLogin(
+        user,
+        localTeamSnapshot,
+        defaultTeam,
+        localLeaguesSnapshot,
+        playersMap,
+        computePointsForTeam
+      )
+        .then((res) => {
+          if (res.source === 'cloud' && res.team) {
+            setTeam(res.team);
+            storage.saveTeam(res.team);
+            if (res.leagues) {
+              setLeagues(res.leagues);
+              storage.saveLeagues(res.leagues);
+            }
+            cloudSyncedUidRef.current = user.uid;
+            setCloudSyncStatus('Synchronisé • Compte restauré');
+            showToast(`Équipe « ${res.team.teamName} » restaurée depuis le cloud.`);
+          } else if (res.source === 'migrated-local' || res.source === 'initialized-default') {
+            if (res.team) {
+              setTeam(res.team);
+              storage.saveTeam(res.team);
+            }
+            cloudSyncedUidRef.current = user.uid;
+            setCloudSyncStatus('Synchronisé • Sauvegarde active');
+            showToast(
+              res.source === 'migrated-local'
+                ? 'Données locales migrées vers votre compte Google.'
+                : 'Compte cloud initialisé.'
+            );
+          } else {
+            setCloudSyncStatus('Mode hors ligne • Données locales conservées');
+            if (res.errorMessage) showToast(res.errorMessage);
+          }
+        })
+        .finally(() => setCloudSyncing(false));
+    });
+    return unsub;
+  }, [computePointsForTeam, showToast]);
 
   // Capture Chrome install prompt
   useEffect(() => {
@@ -111,6 +270,22 @@ export default function App() {
     void stadiumAudio.checkBundledAndStart(storage.loadAudioPrefs());
     return unsub;
   }, []);
+
+  // Periodic background news check for web notifications (when opted in)
+  useEffect(() => {
+    void fetchNews(false).then((res) => notifyImportantNewsWeb(res.articles));
+  }, []);
+
+  const handleToggleMusic = useCallback((enabled: boolean) => {
+    const next = { ...audioPrefs, enabled };
+    setAudioPrefs(next);
+    if (enabled) {
+      if (stadiumAudio.hasSource()) void stadiumAudio.playWithFade();
+      else void stadiumAudio.checkBundledAndStart(next);
+    } else {
+      stadiumAudio.pauseWithFade(true);
+    }
+  }, [audioPrefs]);
 
   // Persist user state
   useEffect(() => { storage.saveTeam(team); }, [team]);
@@ -307,7 +482,11 @@ export default function App() {
   const teamIds = useMemo(() => new Set(team.members.map((m) => m.playerId)), [team.members]);
 
   const squadCost = useMemo(
-    () => team.members.reduce((sum, m) => sum + (playersById.get(m.playerId)?.priceTnd || 0), 0),
+    () =>
+      team.members.reduce(
+        (sum, m) => sum + getOfficialPlayerPrice(m.playerId, playersById.get(m.playerId)?.priceTnd || 0),
+        0
+      ),
     [team.members, playersById]
   );
   const remainingBudget = TOTAL_BUDGET_TND - squadCost;
@@ -359,7 +538,9 @@ export default function App() {
         newMembers.push({ playerId: p.id, isStarter: false, slotOrder: slot++ });
       }
     }
-    setTeam({ ...team, formation, members: newMembers });
+    const updated: UserTeam = { ...team, formation, members: newMembers };
+    setTeam(updated);
+    pushTeamUpdate(updated);
     showToast(`Formation ${formation} appliquée.`);
   };
 
@@ -382,55 +563,107 @@ export default function App() {
       }
       return m;
     });
-    setTeam({ ...team, members });
+    const updated: UserTeam = { ...team, members };
+    setTeam(updated);
+    pushTeamUpdate(updated);
     showToast(`${pA.shortName} ↔ ${pB.shortName}`);
   };
 
-  const handleTransfer = (outId: string, inId: string) => {
+  const handleTransfer = (outId: string, inId: string): boolean => {
+    if (outId === inId) {
+      showToast('Veuillez choisir un joueur différent.');
+      return false;
+    }
     const pOut = playersById.get(outId);
     const pIn = playersById.get(inId);
-    if (!pOut || !pIn) return;
-    const newRemaining = remainingBudget + pOut.priceTnd - pIn.priceTnd;
-    if (newRemaining < 0) {
-      showToast('Budget insuffisant.');
-      return;
+    if (!pOut || !pIn) return false;
+    const isOutInSquad = team.members.some((m) => m.playerId === outId);
+    if (!isOutInSquad) {
+      showToast("Le joueur sortant n'est pas dans votre équipe.");
+      return false;
     }
-    setTeam({
+    if (team.members.some((m) => m.playerId === inId)) {
+      showToast('Ce joueur est déjà dans votre équipe (doublon interdit).');
+      return false;
+    }
+    if (pOut.position !== pIn.position) {
+      showToast('Le remplaçant doit occuper le même poste.');
+      return false;
+    }
+    if (wouldExceedClubLimit(team.members, playersById, pIn, outId)) {
+      showToast(MAX_CLUB_ERROR_MESSAGE);
+      return false;
+    }
+    const currentSpent = team.members.reduce(
+      (sum, m) => sum + getOfficialPlayerPrice(m.playerId, playersById.get(m.playerId)?.priceTnd || 0),
+      0
+    );
+    const outPrice = getOfficialPlayerPrice(outId, pOut.priceTnd);
+    const inPrice = getOfficialPlayerPrice(inId, pIn.priceTnd);
+    const newSpent = currentSpent - outPrice + inPrice;
+    if (newSpent > TOTAL_BUDGET_TND) {
+      showToast('Budget insuffisant : le budget total ne peut pas être dépassé.');
+      return false;
+    }
+    const nextMembers = team.members.map((m) =>
+      m.playerId === outId ? { ...m, playerId: inId } : m
+    );
+    if (new Set(nextMembers.map((m) => m.playerId)).size !== nextMembers.length) {
+      showToast('Doublon interdit dans l’effectif.');
+      return false;
+    }
+    const updatedTeam: UserTeam = {
       ...team,
       captainPlayerId: team.captainPlayerId === outId ? inId : team.captainPlayerId,
       viceCaptainPlayerId: team.viceCaptainPlayerId === outId ? inId : team.viceCaptainPlayerId,
       freeTransfersRemaining: Math.max(0, team.freeTransfersRemaining - 1),
-      members: team.members.map((m) => (m.playerId === outId ? { ...m, playerId: inId } : m)),
-    });
+      members: nextMembers,
+    };
+    setTeam(updatedTeam);
+    storage.saveTeam(updatedTeam);
+    pushTeamUpdate(updatedTeam);
+    if (authUser && cloudSyncedUidRef.current === authUser.uid) {
+      void saveTransferToCloud(authUser.uid, {
+        outPlayerId: outId,
+        outPlayerName: pOut.name,
+        inPlayerId: inId,
+        inPlayerName: pIn.name,
+        priceDeltaTnd: inPrice - outPrice,
+        matchweekNumber: selectedMw,
+      });
+    }
+    setTransferOutId(null);
     showToast(`Transfert validé : ${pOut.shortName} → ${pIn.shortName}`);
+    return true;
   };
 
-  const handleUpdatePrice = (playerId: string, newPriceTnd: number) => {
-    setPlayers((prev) => prev.map((p) => (p.id === playerId ? { ...p, priceTnd: newPriceTnd } : p)));
-    showToast('Prix mis à jour.');
+  const handleOpenReplacePlayer = (playerId: string) => {
+    setTransferOutId(playerId);
+    setTab('transfers');
   };
 
   const handleCreateLeague = (name: string) => {
     const code = `TN-${Math.floor(1000 + Math.random() * 9000)}`;
-    setLeagues((prev) => [
-      {
-        id: String(Date.now()),
-        name,
-        inviteCode: code,
-        adminName: team.managerName,
-        createdAt: Date.now(),
-        members: [
-          {
-            managerName: team.managerName,
-            teamName: team.teamName,
-            weeklyPoints: 0,
-            totalPoints: userTotalPoints,
-            isCurrentUser: true,
-          },
-        ],
-      },
-      ...prev,
-    ]);
+    const newLeague: PrivateLeague = {
+      id: String(Date.now()),
+      name,
+      inviteCode: code,
+      adminName: team.managerName,
+      createdAt: Date.now(),
+      members: [
+        {
+          managerName: team.managerName,
+          teamName: team.teamName,
+          weeklyPoints: 0,
+          totalPoints: userTotalPoints,
+          isCurrentUser: true,
+        },
+      ],
+    };
+    setLeagues((prev) => [newLeague, ...prev]);
+    if (authUser && cloudSyncedUidRef.current === authUser.uid) {
+      void saveLeagueToCloud(authUser.uid, newLeague);
+    }
     showToast(`Ligue créée • Code : ${code}`);
   };
 
@@ -452,6 +685,21 @@ export default function App() {
     { id: 'leaderboard', label: 'Class.', icon: <Trophy size={19} /> },
     { id: 'matchweeks', label: 'Journées', icon: <Calendar size={19} /> },
   ];
+
+  const updateRequired = isUpdateRequired(versionConfig);
+  if (updateRequired && versionConfig) {
+    return (
+      <MandatoryUpdateScreen
+        config={versionConfig}
+        isChecking={checkingVersion}
+        onRecheck={() => void recheckVersion()}
+      />
+    );
+  }
+
+  if (authChecking || !authUser) {
+    return <AuthGate isCheckingAuth={authChecking} />;
+  }
 
   return (
     <div className="app-shell">
@@ -487,6 +735,14 @@ export default function App() {
             </button>
           );
         })}
+
+        <button
+          className={`rail-item ${tab === 'news' ? 'active' : ''}`}
+          onClick={() => setTab('news')}
+        >
+          <Newspaper size={19} />
+          <span>Actualités</span>
+        </button>
 
         <div style={{ flex: 1 }} />
 
@@ -534,6 +790,8 @@ export default function App() {
               userTotalPoints={userTotalPoints}
               liveSync={liveSync}
               canInstall={Boolean(installPrompt)}
+              musicEnabled={audioPrefs.enabled}
+              onToggleMusic={() => handleToggleMusic(!audioPrefs.enabled)}
               onInstall={() => void handleInstall()}
               onNavigate={setTab}
               onOpenSettings={() => setShowSettings(true)}
@@ -548,19 +806,39 @@ export default function App() {
               userTotalPoints={userTotalPoints}
               onChangeFormation={handleChangeFormation}
               onSetCaptain={(id) => {
-                setTeam({ ...team, captainPlayerId: id });
+                const updated = { ...team, captainPlayerId: id };
+                setTeam(updated);
+                pushTeamUpdate(updated);
                 showToast('Capitaine (x2) mis à jour.');
               }}
               onSwapPlayers={handleSwapPlayers}
               onRenameTeam={(name) => {
-                setTeam({ ...team, teamName: name });
+                const updated = { ...team, teamName: name };
+                setTeam(updated);
+                pushTeamUpdate(updated);
+                if (authUser && cloudSyncedUidRef.current === authUser.uid) {
+                  leaguesRef.current.forEach((lg) => {
+                    const updatedLg: PrivateLeague = {
+                      ...lg,
+                      members: lg.members.map((m) =>
+                        m.isCurrentUser ? { ...m, teamName: name } : m
+                      ),
+                    };
+                    void saveLeagueToCloud(authUser.uid, updatedLg);
+                  });
+                }
                 showToast('Nom d’équipe enregistré.');
               }}
               onResetTeam={() => {
                 setTeam(defaultTeam);
+                pushTeamUpdate(defaultTeam);
                 showToast('Équipe réinitialisée.');
               }}
-              onOpenTransfers={() => setTab('transfers')}
+              onOpenTransfers={() => {
+                setTransferOutId(null);
+                setTab('transfers');
+              }}
+              onReplacePlayer={handleOpenReplacePlayer}
             />
           )}
 
@@ -568,8 +846,10 @@ export default function App() {
             <PlayersPage
               clubs={clubs}
               players={players}
+              team={team}
+              playersById={playersById}
               teamIds={teamIds}
-              onUpdatePrice={handleUpdatePrice}
+              onReplacePlayer={handleOpenReplacePlayer}
             />
           )}
 
@@ -588,8 +868,11 @@ export default function App() {
           {tab === 'transfers' && (
             <TransfersPage
               team={team}
+              clubs={clubs}
               players={players}
               remainingBudget={remainingBudget}
+              selectedOutId={transferOutId}
+              onSelectOutId={setTransferOutId}
               onExecuteTransfer={handleTransfer}
             />
           )}
@@ -604,6 +887,10 @@ export default function App() {
               onJoinLeague={handleJoinLeague}
               onToast={showToast}
             />
+          )}
+
+          {tab === 'news' && (
+            <NewsPage userEmail={authUser.email} onToast={showToast} />
           )}
         </div>
       </main>
@@ -633,13 +920,14 @@ export default function App() {
         <SettingsModal
           prefs={audioPrefs}
           status={audioStatus}
+          userDisplayName={authUser.displayName}
+          userEmail={authUser.email}
+          cloudSyncStatus={cloudSyncing ? 'Synchronisation…' : cloudSyncStatus}
+          isAdmin={isAdminEmail(authUser.email)}
+          onOpenVersionAdmin={() => setShowAdminVersionModal(true)}
+          onSignOut={() => void signOutFromGoogle()}
           onClose={() => setShowSettings(false)}
-          onToggle={(enabled) => {
-            const next = { ...audioPrefs, enabled };
-            setAudioPrefs(next);
-            if (enabled) void stadiumAudio.playWithFade();
-            else stadiumAudio.pauseWithFade(true);
-          }}
+          onToggle={handleToggleMusic}
           onVolume={(volumePercent) => {
             setAudioPrefs({ ...audioPrefs, volumePercent });
             stadiumAudio.setVolume(volumePercent);
@@ -651,6 +939,17 @@ export default function App() {
             stadiumAudio.loadImportedFile(file, next);
             showToast(`Musique importée : ${file.name}`);
           }}
+        />
+      )}
+
+      {showAdminVersionModal && isAdminEmail(authUser.email) && (
+        <AdminVersionModal
+          currentConfig={versionConfig}
+          onSaved={(saved) => {
+            setVersionConfig(saved);
+            showToast('Configuration de mise à jour publiée.');
+          }}
+          onClose={() => setShowAdminVersionModal(false)}
         />
       )}
 

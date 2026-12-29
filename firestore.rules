@@ -1,0 +1,266 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() &&
+        request.auth.token.email == 'youssefsaidi0347@gmail.com' &&
+        request.auth.token.email_verified == true;
+    }
+
+    function isValidOptionalHttpsUrl(value) {
+      return value is string &&
+        (value.size() == 0 || (value.size() <= 500 && value.matches('^https://[^\\s]+$')));
+    }
+
+    function isValidAppVersionConfig(data) {
+      return data.latestVersion is string && data.latestVersion.size() >= 1 && data.latestVersion.size() <= 32 &&
+        data.minSupportedVersion is string && data.minSupportedVersion.size() >= 1 && data.minSupportedVersion.size() <= 32 &&
+        data.latestVersionCode is int && data.latestVersionCode >= 1 && data.latestVersionCode <= 1000000 &&
+        data.minSupportedVersionCode is int && data.minSupportedVersionCode >= 1 && data.minSupportedVersionCode <= 1000000 &&
+        isValidOptionalHttpsUrl(data.androidUpdateUrl) &&
+        isValidOptionalHttpsUrl(data.webUpdateUrl) &&
+        data.forceUpdate is bool &&
+        (!('message' in data) || (data.message is string && data.message.size() <= 1000)) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidNewsItem(data) {
+      return data.title is string && data.title.size() >= 3 && data.title.size() <= 200 &&
+        data.description is string && data.description.size() >= 3 && data.description.size() <= 2000 &&
+        data.sourceName is string && data.sourceName.size() >= 2 && data.sourceName.size() <= 100 &&
+        data.category in ['PLAYERS', 'CLUBS', 'TRANSFERS', 'INJURIES', 'BREAKING'] &&
+        data.verificationStatus in ['CONFIRMED', 'RUMOR', 'PRESS'] &&
+        data.isBreaking is bool &&
+        isValidOptionalHttpsUrl(data.sourceUrl) &&
+        isValidOptionalHttpsUrl(data.imageUrl) &&
+        isValidTimestamp(data.publishedAt) &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTimestamp(value) {
+      return value is timestamp && value <= request.time;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        (!('email' in data) || data.email == null || (data.email is string && data.email.size() <= 200)) &&
+        (!('photoUrl' in data) || data.photoUrl == null || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidFantasyTeam(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.teamName is string && data.teamName.size() >= 1 && data.teamName.size() <= 60 &&
+        data.managerName is string && data.managerName.size() >= 1 && data.managerName.size() <= 60 &&
+        data.formation is string && data.formation in ['4-3-3', '4-4-2', '3-4-3', '3-5-2', '4-2-3-1'] &&
+        data.budgetTotalTnd is int && data.budgetTotalTnd >= 1000000 && data.budgetTotalTnd <= 200000000 &&
+        data.freeTransfersRemaining is int && data.freeTransfersRemaining >= 0 && data.freeTransfersRemaining <= 30 &&
+        data.captainPlayerId is string && data.captainPlayerId.size() >= 1 && data.captainPlayerId.size() <= 128 &&
+        (!('viceCaptainPlayerId' in data) || data.viceCaptainPlayerId == null || (data.viceCaptainPlayerId is string && data.viceCaptainPlayerId.size() <= 128)) &&
+        data.weeklyPoints is int && data.weeklyPoints >= 0 && data.weeklyPoints <= 5000 &&
+        data.totalPoints is int && data.totalPoints >= 0 && data.totalPoints <= 50000 &&
+        data.members is list && data.members.size() <= 15 &&
+        (data.members.size() == 0 || data.members[0] is map) &&
+        (!('migratedFromLocal' in data) || data.migratedFromLocal is bool) &&
+        data.schemaVersion is int && data.schemaVersion >= 1 && data.schemaVersion <= 10 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTransferRecord(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.outPlayerId is string && data.outPlayerId.size() >= 1 && data.outPlayerId.size() <= 128 &&
+        data.outPlayerName is string && data.outPlayerName.size() >= 1 && data.outPlayerName.size() <= 100 &&
+        data.inPlayerId is string && data.inPlayerId.size() >= 1 && data.inPlayerId.size() <= 128 &&
+        data.inPlayerName is string && data.inPlayerName.size() >= 1 && data.inPlayerName.size() <= 100 &&
+        data.outPlayerId != data.inPlayerId &&
+        (!('priceDeltaTnd' in data) || data.priceDeltaTnd == null || data.priceDeltaTnd is int) &&
+        data.matchweekNumber is int && data.matchweekNumber >= 1 && data.matchweekNumber <= 38 &&
+        data.timestampMillis is int && data.timestampMillis >= 0 &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    function isValidPrivateLeague(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.inviteCode is string && data.inviteCode.size() >= 3 && data.inviteCode.size() <= 20 &&
+        data.adminName is string && data.adminName.size() >= 1 && data.adminName.size() <= 60 &&
+        data.members is list && data.members.size() <= 50 &&
+        (data.members.size() == 0 || data.members[0] is map) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    // 1. Owner-only user profile (PII protected)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isValidId(userId) && isOwner(userId) &&
+        incoming().keys().hasAll(['userId', 'displayName', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'email', 'displayName', 'photoUrl', 'createdAt', 'updatedAt']) &&
+        isValidUserProfile(incoming(), userId);
+
+      allow update: if isValidId(userId) && isOwner(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'photoUrl', 'updatedAt']);
+
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      // 2. Owner-only Fantasy team state (docId == 'team')
+      match /fantasy/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && isOwner(userId);
+        allow list: if isOwner(userId);
+
+        allow create: if isValidId(userId) && docId == 'team' && isOwner(userId) &&
+          incoming().keys().hasAll([
+            'userId', 'teamName', 'managerName', 'formation',
+            'budgetTotalTnd', 'freeTransfersRemaining', 'captainPlayerId',
+            'weeklyPoints', 'totalPoints', 'members', 'schemaVersion',
+            'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'teamName', 'managerName', 'formation',
+            'budgetTotalTnd', 'freeTransfersRemaining', 'captainPlayerId',
+            'viceCaptainPlayerId', 'weeklyPoints', 'totalPoints', 'members',
+            'migratedFromLocal', 'schemaVersion', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidFantasyTeam(incoming(), userId);
+
+        allow update: if isValidId(userId) && docId == 'team' && isOwner(userId) &&
+          isValidFantasyTeam(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().budgetTotalTnd == existing().budgetTotalTnd &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'teamName', 'managerName', 'formation', 'freeTransfersRemaining',
+            'captainPlayerId', 'viceCaptainPlayerId', 'weeklyPoints',
+            'totalPoints', 'members', 'migratedFromLocal', 'schemaVersion',
+            'updatedAt'
+          ]);
+
+        allow delete: if false;
+      }
+
+      // 3. Owner-only transfer/replacement history (append-only)
+      match /transfers/{transferId} {
+        allow get: if isValidId(userId) && isValidId(transferId) && isOwner(userId);
+        allow list: if isOwner(userId);
+
+        allow create: if isValidId(userId) && isValidId(transferId) && isOwner(userId) &&
+          incoming().keys().hasAll([
+            'userId', 'outPlayerId', 'outPlayerName', 'inPlayerId',
+            'inPlayerName', 'matchweekNumber', 'timestampMillis', 'createdAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'outPlayerId', 'outPlayerName', 'inPlayerId',
+            'inPlayerName', 'priceDeltaTnd', 'matchweekNumber',
+            'timestampMillis', 'createdAt'
+          ]) &&
+          isValidTransferRecord(incoming(), userId);
+
+        allow update, delete: if false;
+      }
+
+      // 4. Owner-only private leagues
+      match /leagues/{leagueId} {
+        allow get: if isValidId(userId) && isValidId(leagueId) && isOwner(userId);
+        allow list: if isOwner(userId);
+
+        allow create: if isValidId(userId) && isValidId(leagueId) && isOwner(userId) &&
+          incoming().keys().hasAll([
+            'userId', 'name', 'inviteCode', 'adminName', 'members',
+            'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'name', 'inviteCode', 'adminName', 'members',
+            'createdAt', 'updatedAt'
+          ]) &&
+          isValidPrivateLeague(incoming(), userId);
+
+        allow update: if isValidId(userId) && isValidId(leagueId) && isOwner(userId) &&
+          isValidPrivateLeague(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'adminName', 'members', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidId(leagueId) && isOwner(userId);
+      }
+    }
+
+    // 5. Remote app version configuration (public single-doc read so outdated clients block pre-login; admin-only write)
+    match /app_config/{docId} {
+      allow get: if docId == 'version';
+      allow list: if false;
+
+      allow create, update: if docId == 'version' && isAdmin() &&
+        incoming().keys().hasAll([
+          'latestVersion', 'minSupportedVersion',
+          'latestVersionCode', 'minSupportedVersionCode',
+          'androidUpdateUrl', 'webUpdateUrl',
+          'forceUpdate', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'latestVersion', 'minSupportedVersion',
+          'latestVersionCode', 'minSupportedVersionCode',
+          'androidUpdateUrl', 'webUpdateUrl',
+          'forceUpdate', 'message', 'updatedAt'
+        ]) &&
+        isValidAppVersionConfig(incoming());
+
+      allow delete: if false;
+    }
+
+    // 6. Verified official news announcements (public read; admin-only write)
+    match /news/{newsId} {
+      allow get, list: if true;
+
+      allow create, update: if isValidId(newsId) && isAdmin() &&
+        incoming().keys().hasAll([
+          'title', 'description', 'sourceName', 'sourceUrl',
+          'imageUrl', 'category', 'verificationStatus',
+          'isBreaking', 'publishedAt', 'createdAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'title', 'description', 'sourceName', 'sourceUrl',
+          'imageUrl', 'category', 'verificationStatus',
+          'isBreaking', 'clubCode', 'publishedAt', 'createdAt'
+        ]) &&
+        (!('clubCode' in incoming()) || incoming().clubCode == null ||
+          (incoming().clubCode is string && incoming().clubCode.size() <= 10)) &&
+        isValidNewsItem(incoming());
+
+      allow delete: if isValidId(newsId) && isAdmin();
+    }
+  }
+}

@@ -1,6 +1,6 @@
 export type Position = 'GK' | 'DEF' | 'MID' | 'FWD';
 export type Formation = '4-3-3' | '4-4-2' | '3-4-3' | '3-5-2';
-export type TabId = 'home' | 'team' | 'players' | 'leaderboard' | 'matchweeks' | 'transfers' | 'friends';
+export type TabId = 'home' | 'team' | 'players' | 'leaderboard' | 'matchweeks' | 'transfers' | 'friends' | 'news';
 
 export interface Club {
   id: string;
@@ -158,3 +158,21 @@ export interface VerifiedGoalItem {
   minuteLabel: string | null;
   assistName: string | null;
 }
+
+export type NewsCategory = 'ALL' | 'PLAYERS' | 'CLUBS' | 'TRANSFERS' | 'INJURIES' | 'BREAKING';
+export type NewsVerificationStatus = 'CONFIRMED' | 'RUMOR' | 'PRESS';
+
+export interface NewsArticle {
+  id: string;
+  title: string;
+  description: string;
+  sourceName: string;
+  sourceUrl: string;
+  imageUrl: string | null;
+  publishedAtMillis: number;
+  category: Exclude<NewsCategory, 'ALL'>;
+  verificationStatus: NewsVerificationStatus;
+  isBreaking: boolean;
+  clubCode: string | null;
+}
+
