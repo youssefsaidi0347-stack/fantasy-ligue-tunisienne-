@@ -1,14 +1,21 @@
-const CACHE_NAME = 'fantasy-l1-tn-v3';
+const CACHE_NAME = 'fantasy-l1-tn-v4';
 const BASE = '/fantasy-ligue-tunisienne-/';
 const APP_SHELL = [
   BASE,
   `${BASE}index.html`,
   `${BASE}manifest.json`,
+  `${BASE}favicon.ico`,
+  `${BASE}apple-touch-icon.png`,
   `${BASE}icons/icon-192.png`,
   `${BASE}icons/icon-512.png`,
   `${BASE}icons/icon-maskable-512.png`,
   `${BASE}icons/apple-touch-icon.png`,
+  `${BASE}icons/favicon.ico`,
+  `${BASE}icons/favicon-16x16.png`,
+  `${BASE}icons/favicon-32x32.png`,
+  `${BASE}icons/favicon-48x48.png`,
   `${BASE}icons/favicon-64.png`,
+  `${BASE}icons/favicon-96x96.png`,
   `${BASE}images/hero_stadium.jpg`,
   `${BASE}images/league_banner.jpg`,
   `${BASE}logos/ligue1_logo.png`,
