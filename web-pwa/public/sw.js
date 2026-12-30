@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fantasy-l1-tn-v13';
+const CACHE_NAME = 'fantasy-l1-tn-v14';
 const BASE = '/fantasy-ligue-tunisienne-/';
 const APP_SHELL = [
   BASE,

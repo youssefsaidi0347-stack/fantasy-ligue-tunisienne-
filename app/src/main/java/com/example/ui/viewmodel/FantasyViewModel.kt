@@ -331,7 +331,7 @@ class FantasyViewModel(application: Application) : AndroidViewModel(application)
         val rawCaptainId = core.team?.captainPlayerId.orEmpty()
         val rawViceId = core.team?.viceCaptainPlayerId.orEmpty()
 
-        val rawSquadUi = core.members.mapNotNull { member ->
+        val rawSquadUi = core.members.distinctBy { it.playerId }.mapNotNull { member ->
             val player = playersMap[member.playerId] ?: return@mapNotNull null
             SquadPlayerUi(
                 player = player,
@@ -343,7 +343,7 @@ class FantasyViewModel(application: Application) : AndroidViewModel(application)
         }
 
         val squadUi = if (
-            rawSquadUi.size == com.example.data.model.FormationEngine.REQUIRED_SQUAD_SIZE &&
+            rawSquadUi.size >= com.example.data.model.FormationEngine.REQUIRED_STARTERS_SIZE &&
             !com.example.data.model.FormationEngine.matchesFormation(
                 formation = activeFormation,
                 starters = rawSquadUi.filter { it.isStarter },

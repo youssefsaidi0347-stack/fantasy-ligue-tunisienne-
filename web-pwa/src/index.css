@@ -461,7 +461,7 @@ select {
 }
 
 .pitch.pitch-5rows {
-  gap: 12px;
+  gap: 10px;
   padding: 16px 6px 18px;
 }
 
@@ -486,18 +486,18 @@ select {
   align-items: center;
   flex: 1 1 0;
   min-width: 0;
-  max-width: 92px;
+  max-width: 88px;
   background: transparent;
   border: none;
   cursor: pointer;
-  padding: 4px 2px 5px;
-  border-radius: 14px;
+  padding: 3px 2px 4px;
+  border-radius: 12px;
   transition: transform 0.16s ease, background 0.16s ease;
 }
 
 .player-node-dense {
-  max-width: 78px;
-  padding: 4px 1px 5px;
+  max-width: 74px;
+  padding: 3px 1px 4px;
 }
 
 .player-jersey-anchor {
@@ -508,25 +508,18 @@ select {
   width: 100%;
 }
 
-.club-jersey-wrap {
+/* Mobile exact caps: max 48x58px for starters AND substitutes */
+.club-jersey-wrap,
+.club-jersey-wrap.club-jersey-dense,
+.club-jersey-wrap.club-jersey-bench {
   display: flex;
   align-items: center;
   justify-content: center;
   width: 100%;
-  max-width: 64px;
-  max-height: 76px;
-  aspect-ratio: 64 / 76;
+  max-width: 48px;
+  max-height: 58px;
+  aspect-ratio: 48 / 58;
   margin: 0 auto;
-}
-
-.club-jersey-wrap.club-jersey-dense {
-  max-width: 56px;
-  max-height: 66px;
-}
-
-.club-jersey-wrap.club-jersey-bench {
-  max-width: 56px;
-  max-height: 66px;
 }
 
 .club-jersey-img {
@@ -540,24 +533,40 @@ select {
   pointer-events: none;
 }
 
+/* Overflow-safe 4-column bench grid on narrow phones */
+.bench-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+}
+
+.bench-player-card {
+  min-width: 0;
+  width: 100%;
+  overflow: hidden;
+}
+
 @media (min-width: 960px) {
   .player-node {
-    max-width: 118px;
+    max-width: 112px;
   }
 
   .player-node-dense {
-    max-width: 108px;
+    max-width: 100px;
   }
 
+  /* Desktop exact caps: max 58x68px for starters AND substitutes */
   .club-jersey-wrap,
-  .club-jersey-wrap.club-jersey-dense {
-    max-width: 76px;
-    max-height: 90px;
+  .club-jersey-wrap.club-jersey-dense,
+  .club-jersey-wrap.club-jersey-bench {
+    max-width: 58px;
+    max-height: 68px;
+    aspect-ratio: 58 / 68;
   }
 
-  .club-jersey-wrap.club-jersey-bench {
-    max-width: 72px;
-    max-height: 85px;
+  .bench-grid {
+    gap: 8px;
   }
 }
 
@@ -577,9 +586,9 @@ select {
   background: linear-gradient(180deg, rgba(16, 33, 60, 0.96), rgba(9, 20, 38, 0.96));
   border: 1px solid rgba(255, 255, 255, 0.22);
   color: #fff;
-  font-size: 0.66rem;
+  font-size: 0.64rem;
   font-weight: 800;
-  padding: 2px 6px;
+  padding: 2px 5px;
   border-radius: 6px;
   max-width: 100%;
   white-space: nowrap;

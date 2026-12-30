@@ -61,7 +61,7 @@ export function MyTeamPage({
   const activeFormation = normalizeFormation(team.formation);
   const displayTeam = useMemo(() => {
     if (
-      team.members.length === 15 &&
+      team.members.length >= 11 &&
       !matchesFormation(activeFormation, team.members, playersById)
     ) {
       return reconcileFormationLineup(activeFormation, { ...team, formation: activeFormation }, playersById);
@@ -448,7 +448,9 @@ export function MyTeamPage({
                     className="node-meta"
                     style={isCap ? undefined : { background: 'rgba(255, 255, 255, 0.94)' }}
                   >
-                    {p.position}
+                    {displayTeam.formation === '4-2-3-1' && (row.label === 'MO' || row.label === 'MD')
+                      ? row.label
+                      : p.position}
                   </span>
                 </button>
               );
@@ -468,7 +470,7 @@ export function MyTeamPage({
             {starterCount} titulaires • {displayTeam.formation}
           </span>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
+        <div className="bench-grid" data-testid="bench-grid">
           {bench.map((p) => {
             const isLocked = isClubLocked(clubLocks, p.clubCode);
             return (

@@ -185,4 +185,38 @@ class FormationEngineTest {
         assertEquals("est_fwd_04", result.captainId)
         assertEquals("est_mid_01", result.viceCaptainId)
     }
+
+    @Test
+    fun guarantees11StartersAnd4BenchEvenWhenSquadHasOnlyTwoForwards() {
+        // Replace one FWD with an extra MID (15 unique players, only 2 FWDs total)
+        val extraMidId = SampleDataProvider.players
+            .first { p ->
+                Position.fromName(p.position) == Position.MID &&
+                    SampleDataProvider.defaultTeamMembers.none { it.playerId == p.id }
+            }.id
+        val shortFwdSquad = SampleDataProvider.defaultTeamMembers.map { m ->
+            if (m.playerId == "ca_fwd_01") m.copy(playerId = extraMidId, isStarter = true) else m
+        }
+        val originalIds = shortFwdSquad.map { it.playerId }.toSet()
+        assertEquals(15, originalIds.size)
+
+        val (result, updated) = reconcileMembers(
+            formation = Formation.F_433,
+            members = shortFwdSquad,
+            captainId = "est_fwd_04",
+            viceCaptainId = "est_mid_01",
+        )
+
+        assertEquals("Must still display 11 starters", 11, result.starters.size)
+        assertEquals("Must still display 4 substitutes", 4, result.bench.size)
+        assertEquals("Must preserve all 15 unique players", originalIds, updated.map { it.playerId }.toSet())
+
+        val rows = FormationEngine.buildPitchRows(
+            formation = Formation.F_433,
+            starters = updated.filter { it.isStarter },
+            getPosition = { Position.fromName(playersById.getValue(it.playerId).position) },
+            getSlotOrder = { it.slotOrder },
+        )
+        assertEquals("buildPitchRows must never silently drop any starter", 11, rows.sumOf { it.size })
+    }
 }

@@ -232,16 +232,11 @@ class FantasyCloudSyncRepository(
                 ?.mapNotNull { item -> item as? Map<String, Any?> }
                 ?: emptyList()
 
-            val clubCounts = mutableMapOf<String, Int>()
             val seenIds = mutableSetOf<String>()
             val validMembers = rawMembers.mapIndexedNotNull { idx, raw ->
                 val playerId = (raw["playerId"] as? String)?.trim().orEmpty()
                 if (playerId.isEmpty() || !seenIds.add(playerId)) return@mapIndexedNotNull null
-                val player = allPlayersById[playerId] ?: return@mapIndexedNotNull null
-                val clubKey = SquadRules.normalizeClubKey(player.clubCode)
-                val count = clubCounts[clubKey] ?: 0
-                if (count >= SquadRules.MAX_PLAYERS_PER_CLUB) return@mapIndexedNotNull null
-                clubCounts[clubKey] = count + 1
+                if (!allPlayersById.containsKey(playerId)) return@mapIndexedNotNull null
                 TeamMemberEntity(
                     playerId = playerId,
                     isStarter = (raw["isStarter"] as? Boolean) ?: false,

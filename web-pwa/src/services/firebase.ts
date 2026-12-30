@@ -22,7 +22,7 @@ import {
   Timestamp,
 } from 'firebase/firestore';
 import type { Player, PrivateLeague, TeamMember, UserTeam } from '../types';
-import { TOTAL_BUDGET_TND, normalizeClubKey, MAX_PLAYERS_PER_CLUB } from '../utils/format';
+import { TOTAL_BUDGET_TND } from '../utils/format';
 import { normalizeFormation } from '../utils/formations';
 import {
   buildMembersByClub,
@@ -163,7 +163,6 @@ function buildValidMembers(
 ): TeamMember[] {
   if (!Array.isArray(rawMembers)) return [];
   const seen = new Set<string>();
-  const clubCounts = new Map<string, number>();
   const result: TeamMember[] = [];
 
   rawMembers.forEach((item, idx) => {
@@ -171,12 +170,7 @@ function buildValidMembers(
     const obj = item as Record<string, unknown>;
     const playerId = typeof obj.playerId === 'string' ? obj.playerId.trim() : '';
     if (!playerId || seen.has(playerId)) return;
-    const player = playersById.get(playerId);
-    if (!player) return;
-    const clubKey = normalizeClubKey(player.clubCode);
-    const count = clubCounts.get(clubKey) ?? 0;
-    if (count >= MAX_PLAYERS_PER_CLUB) return;
-    clubCounts.set(clubKey, count + 1);
+    if (!playersById.has(playerId)) return;
     seen.add(playerId);
     result.push({
       playerId,

@@ -82,6 +82,30 @@ export function reconcileFormationLineup(
     bench.push(...pool.slice(takeCount));
   }
 
+  // Guarantee exactly min(11, uniqueMembers.length) starters (e.g. legacy squad with <3 FWDs)
+  const targetStarters = Math.min(REQUIRED_STARTERS_SIZE, uniqueMembers.length);
+  if (starters.length < targetStarters) {
+    const fillOrder: Record<Position, number> = { FWD: 0, MID: 1, DEF: 2, GK: 3 };
+    const candidates = [...bench].sort((a, b) => {
+      const gkDiff = (a.player.position === 'GK' ? 1 : 0) - (b.player.position === 'GK' ? 1 : 0);
+      if (gkDiff !== 0) return gkDiff;
+      if (a.member.isStarter !== b.member.isStarter) return a.member.isStarter ? -1 : 1;
+      const fillDiff = fillOrder[a.player.position] - fillOrder[b.player.position];
+      if (fillDiff !== 0) return fillDiff;
+      const ptsDiff = (b.player.fantasyPoints ?? -1) - (a.player.fantasyPoints ?? -1);
+      if (ptsDiff !== 0) return ptsDiff;
+      const priceDiff = (b.player.priceTnd ?? 0) - (a.player.priceTnd ?? 0);
+      if (priceDiff !== 0) return priceDiff;
+      return a.player.name.localeCompare(b.player.name, 'fr');
+    });
+    const toPromote = candidates.slice(0, targetStarters - starters.length);
+    const promoteIds = new Set(toPromote.map((e) => e.player.id));
+    starters.push(...toPromote);
+    const remainingBench = bench.filter((e) => !promoteIds.has(e.player.id));
+    bench.length = 0;
+    bench.push(...remainingBench);
+  }
+
   const nextMembers: TeamMember[] = [
     ...starters.map((entry, idx) => ({
       playerId: entry.player.id,
@@ -138,28 +162,28 @@ export interface PitchRow {
 
 /**
  * Builds tactical pitch rows from top (attackers) to bottom (goalkeeper).
- * For 4-2-3-1, splits 5 midfielders into 3 attacking mids (AM) and 2 defensive mids (DM).
+ * Never silently drops any starter from the rendered pitch rows.
+ * For 4-2-3-1, splits midfielders into 3 attacking mids (MO) and remaining defensive mids (MD).
  */
 export function buildPitchRows(
   formation: Formation,
   startersWithOrder: Array<{ player: Player; slotOrder: number }>
 ): PitchRow[] {
   const sorted = [...startersWithOrder].sort((a, b) => a.slotOrder - b.slotOrder);
-  const need = FORMATION_COUNTS[formation];
 
-  const fwds = sorted.filter((x) => x.player.position === 'FWD').map((x) => x.player).slice(0, need.FWD);
-  const mids = sorted.filter((x) => x.player.position === 'MID').map((x) => x.player).slice(0, need.MID);
-  const defs = sorted.filter((x) => x.player.position === 'DEF').map((x) => x.player).slice(0, need.DEF);
-  const gks = sorted.filter((x) => x.player.position === 'GK').map((x) => x.player).slice(0, need.GK);
+  const fwds = sorted.filter((x) => x.player.position === 'FWD').map((x) => x.player);
+  const mids = sorted.filter((x) => x.player.position === 'MID').map((x) => x.player);
+  const defs = sorted.filter((x) => x.player.position === 'DEF').map((x) => x.player);
+  const gks = sorted.filter((x) => x.player.position === 'GK').map((x) => x.player);
 
   if (formation === '4-2-3-1') {
     return [
       { label: 'FWD', list: fwds },
-      { label: 'AM', list: mids.slice(0, 3) },
-      { label: 'DM', list: mids.slice(3, 5) },
+      { label: 'MO', list: mids.slice(0, 3) },
+      { label: 'MD', list: mids.slice(3) },
       { label: 'DEF', list: defs },
       { label: 'GK', list: gks },
-    ];
+    ].filter((row) => row.list.length > 0);
   }
 
   return [
@@ -167,5 +191,5 @@ export function buildPitchRows(
     { label: 'MID', list: mids },
     { label: 'DEF', list: defs },
     { label: 'GK', list: gks },
-  ];
+  ].filter((row) => row.list.length > 0);
 }

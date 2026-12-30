@@ -313,7 +313,7 @@ export default function App() {
             const safeFormation = normalizeFormation(res.team.formation);
             const normalizedCloudTeam: UserTeam = { ...res.team, formation: safeFormation };
             const reconciledCloudTeam =
-              normalizedCloudTeam.members.length === 15 &&
+              normalizedCloudTeam.members.length >= 11 &&
               !matchesFormation(safeFormation, normalizedCloudTeam.members, playersMap)
                 ? reconcileFormationLineup(safeFormation, normalizedCloudTeam, playersMap)
                 : normalizedCloudTeam;
@@ -331,7 +331,7 @@ export default function App() {
               const safeFormation = normalizeFormation(res.team.formation);
               const normalizedLocal: UserTeam = { ...res.team, formation: safeFormation };
               const reconciledLocal =
-                normalizedLocal.members.length === 15 &&
+                normalizedLocal.members.length >= 11 &&
                 !matchesFormation(safeFormation, normalizedLocal.members, playersMap)
                   ? reconcileFormationLineup(safeFormation, normalizedLocal, playersMap)
                   : normalizedLocal;

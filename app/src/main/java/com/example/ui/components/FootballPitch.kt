@@ -79,7 +79,7 @@ fun FootballPitchView(
         getSlotOrder = { it.slotOrder },
     )
 
-    val pitchHeight = if (formation == Formation.F_4231) 600.dp else 520.dp
+    val pitchHeight = if (formation == Formation.F_4231) 560.dp else 468.dp
 
     BoxWithConstraints(
         modifier = modifier
@@ -209,13 +209,18 @@ fun FootballPitchView(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = 34.dp, bottom = 14.dp, start = 4.dp, end = 4.dp),
+                .padding(top = 34.dp, bottom = 12.dp, start = 4.dp, end = 4.dp),
             verticalArrangement = Arrangement.SpaceEvenly,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             pitchRows.forEachIndexed { rowIndex, rowPlayers ->
                 val isDenseRow = rowPlayers.size >= 5
                 val isCompactPitch = formation == Formation.F_4231
+                val roleLabelOverride = when {
+                    formation == Formation.F_4231 && rowIndex == 1 -> "MO"
+                    formation == Formation.F_4231 && rowIndex == 2 -> "MD"
+                    else -> null
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -231,7 +236,7 @@ fun FootballPitchView(
                         val nodeModifier = if (rowPlayers.size >= 4) {
                             Modifier.weight(1f)
                         } else {
-                            Modifier.widthIn(min = 72.dp, max = if (isTabletWide) 112.dp else 94.dp)
+                            Modifier.widthIn(min = 68.dp, max = if (isTabletWide) 108.dp else 88.dp)
                         }
                         PitchPlayerNode(
                             squadPlayer = squadPlayer,
@@ -239,6 +244,7 @@ fun FootballPitchView(
                             isClubLocked = ClubMatchLockEngine.isClubLocked(clubLocks, squadPlayer.player.clubCode),
                             compact = isDenseRow || isCompactPitch,
                             wideScreen = isTabletWide,
+                            roleLabelOverride = roleLabelOverride,
                             onClick = { onPlayerClick(squadPlayer) },
                             modifier = nodeModifier,
                         )
@@ -256,6 +262,7 @@ fun PitchPlayerNode(
     isClubLocked: Boolean = false,
     compact: Boolean = false,
     wideScreen: Boolean = false,
+    roleLabelOverride: String? = null,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -264,27 +271,20 @@ fun PitchPlayerNode(
         animationSpec = spring(dampingRatio = 0.6f, stiffness = 400f),
         label = "node_scale",
     )
-    // Mobile: max 64x76dp (compact dense rows: 56x66dp). Tablet/desktop: max 76x90dp.
-    val jerseyMaxW = when {
-        wideScreen -> 76.dp
-        compact -> 56.dp
-        else -> 64.dp
-    }
-    val jerseyMaxH = when {
-        wideScreen -> 90.dp
-        compact -> 66.dp
-        else -> 76.dp
-    }
+    // Mobile: max 48x58dp. Tablet/desktop: max 58x68dp.
+    val jerseyMaxW = if (wideScreen) 58.dp else 48.dp
+    val jerseyMaxH = if (wideScreen) 68.dp else 58.dp
     val nameFontSize = if (compact && !wideScreen) 9.sp else 10.sp
-    val posFontSize = if (compact && !wideScreen) 8.sp else 8.5.sp
+    val posFontSize = if (compact && !wideScreen) 7.5.sp else 8.sp
     val playerPosition = Position.fromName(squadPlayer.player.position)
+    val badgeLabel = roleLabelOverride ?: playerPosition.codeFr
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
             .scale(scale)
             .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 2.dp, vertical = 2.dp)
             .testTag("pitch_player_${squadPlayer.player.id}"),
@@ -303,7 +303,8 @@ fun PitchPlayerNode(
                 modifier = Modifier
                     .widthIn(max = jerseyMaxW)
                     .heightIn(max = jerseyMaxH)
-                    .aspectRatio(64f / 76f),
+                    .aspectRatio(48f / 58f)
+                    .testTag("pitch_jersey_${squadPlayer.player.id}"),
             )
 
             // Lock badge on left shoulder when the player's club match is within 6h / live
@@ -312,8 +313,8 @@ fun PitchPlayerNode(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .offset(x = (-2).dp, y = 2.dp)
-                        .size(18.dp)
+                        .offset(x = (-4).dp, y = 0.dp)
+                        .size(16.dp)
                         .clip(CircleShape)
                         .background(ErrorRed)
                         .border(1.5.dp, NavyDeep, CircleShape)
@@ -323,7 +324,7 @@ fun PitchPlayerNode(
                         imageVector = Icons.Rounded.Lock,
                         contentDescription = "${squadPlayer.player.clubCode} verrouillé",
                         tint = TextWhite,
-                        modifier = Modifier.size(10.dp),
+                        modifier = Modifier.size(9.dp),
                     )
                 }
             }
@@ -335,8 +336,8 @@ fun PitchPlayerNode(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .offset(x = 2.dp, y = 2.dp)
-                        .size(18.dp)
+                        .offset(x = 4.dp, y = 0.dp)
+                        .size(16.dp)
                         .clip(CircleShape)
                         .background(badgeBg)
                         .border(1.5.dp, NavyDeep, CircleShape),
@@ -344,7 +345,7 @@ fun PitchPlayerNode(
                     Text(
                         text = if (squadPlayer.isCaptain) "C" else "V",
                         color = NavyDeep,
-                        fontSize = 9.sp,
+                        fontSize = 8.5.sp,
                         fontWeight = FontWeight.Black,
                         maxLines = 1,
                     )
@@ -352,8 +353,8 @@ fun PitchPlayerNode(
             }
         }
 
-        // Exact 5.dp spacing between jersey and player name
-        Spacer(modifier = Modifier.height(5.dp))
+        // 4–5 dp gap between jersey and player name
+        Spacer(modifier = Modifier.height(if (compact && !wideScreen) 4.dp else 5.dp))
 
         Surface(
             color = if (isSelectedForSwap) GoldAccent else NavyDeep.copy(alpha = 0.90f),
@@ -382,13 +383,13 @@ fun PitchPlayerNode(
             shape = RoundedCornerShape(4.dp),
         ) {
             Text(
-                text = playerPosition.codeFr,
+                text = badgeLabel,
                 color = NavyDeep,
                 fontSize = posFontSize,
                 fontWeight = FontWeight.ExtraBold,
                 maxLines = 1,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
             )
         }
     }
