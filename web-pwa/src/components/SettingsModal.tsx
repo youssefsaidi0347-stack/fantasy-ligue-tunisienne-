@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { Cloud, LogOut, Music, Music2, Play, ShieldAlert, Upload, UserCheck, Volume2, X } from 'lucide-react';
+import { Cloud, Download, LogOut, Music, Music2, Play, ShieldAlert, Upload, UserCheck, Volume2, X } from 'lucide-react';
 import type { AudioPlaybackStatus, AudioPrefs } from '../types';
 import { BUNDLED_AUDIO_FILENAME, BUNDLED_AUDIO_TITLE } from '../services/audio';
 
@@ -11,6 +11,7 @@ interface SettingsModalProps {
   cloudSyncStatus?: string | null;
   isAdmin?: boolean;
   onOpenVersionAdmin?: () => void;
+  onInstallClick?: () => void;
   onSignOut?: () => void;
   onClose: () => void;
   onToggle: (enabled: boolean) => void;
@@ -27,6 +28,7 @@ export function SettingsModal({
   cloudSyncStatus,
   isAdmin,
   onOpenVersionAdmin,
+  onInstallClick,
   onSignOut,
   onClose,
   onToggle,
@@ -210,6 +212,19 @@ export function SettingsModal({
               <LogOut size={16} /> Se déconnecter
             </button>
           </div>
+        )}
+
+        {onInstallClick && (
+          <button
+            className="btn btn-gold"
+            style={{ width: '100%', fontWeight: 900, letterSpacing: '0.04em' }}
+            onClick={() => {
+              onClose();
+              onInstallClick();
+            }}
+          >
+            <Download size={18} /> INSTALL APP
+          </button>
         )}
       </div>
     </div>

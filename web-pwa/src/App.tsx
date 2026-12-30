@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
   Calendar,
+  Download,
   Home,
   Newspaper,
   Play,
@@ -25,11 +26,15 @@ import type {
   UserTeam,
 } from './types';
 import {
-  FORMATION_COUNTS,
   MAX_CLUB_ERROR_MESSAGE,
   TOTAL_BUDGET_TND,
   wouldExceedClubLimit,
 } from './utils/format';
+import {
+  matchesFormation,
+  normalizeFormation,
+  reconcileFormationLineup,
+} from './utils/formations';
 import { enforceOfficialPrices, getOfficialPlayerPrice } from './data/officialPrices';
 import { storage } from './services/storage';
 import {
@@ -39,8 +44,16 @@ import {
   saveTransferToCloud,
   signOutFromGoogle,
   subscribeAuth,
+  subscribeClubLocks,
   syncUserOnLogin,
 } from './services/firebase';
+import {
+  buildLockedMessage,
+  evaluateAllClubLocks,
+  getClubLockInfo,
+  resolveFormationWithLocks,
+  type RemoteClubLockConfig,
+} from './utils/clubMatchLocks';
 import { stadiumAudio } from './services/audio';
 import {
   fetchFixtureEvents,
@@ -66,26 +79,52 @@ import { NewsPage } from './pages/NewsPage';
 import { fetchNews, notifyImportantNewsWeb } from './services/newsService';
 import { SettingsModal } from './components/SettingsModal';
 import { AuthGate } from './components/AuthGate';
-import { MandatoryUpdateScreen } from './components/MandatoryUpdateScreen';
-import { AdminVersionModal } from './components/AdminVersionModal';
 import {
-  fetchVersionConfigOnce,
+  MandatoryUpdateScreen,
+  VersionCheckGateScreen,
+} from './components/MandatoryUpdateScreen';
+import { AdminVersionModal } from './components/AdminVersionModal';
+import { InstallAppModal } from './components/InstallAppModal';
+import { getInstallSubtitle, usePwaInstall } from './services/installPrompt';
+import {
+  evaluateVersionGate,
+  fetchVersionFromServer,
   isAdminEmail,
-  isUpdateRequired,
   subscribeVersionConfig,
   type AppVersionConfig,
+  type VersionGateState,
 } from './services/versionManager';
-
-interface BeforeInstallPromptEvent extends Event {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
-}
 
 const clubs: Club[] = rawData.clubs as Club[];
 const matchweeks: Matchweek[] = rawData.matchweeks as Matchweek[];
 const initialPlayers: Player[] = rawData.players as Player[];
 const initialFixtures: Fixture[] = rawData.fixtures as Fixture[];
 const defaultTeam: UserTeam = rawData.defaultTeam as UserTeam;
+
+function mergeCatalogUpdates(saved: Player[] | null, catalog: Player[]): Player[] {
+  if (!saved || saved.length === 0) return enforceOfficialPrices(catalog);
+  const catalogById = new Map(catalog.map((p) => [p.id, p]));
+  const existingIds = new Set(saved.map((p) => p.id));
+  const merged = saved.map((p) => {
+    const latest = catalogById.get(p.id);
+    if (!latest) return p;
+    return {
+      ...p,
+      club: latest.club,
+      clubCode: latest.clubCode,
+      clubColor: latest.clubColor,
+      position: latest.position,
+      verificationStatus: latest.verificationStatus,
+      verificationNote: latest.verificationNote,
+    };
+  });
+  for (const latest of catalog) {
+    if (!existingIds.has(latest.id)) {
+      merged.push(latest);
+    }
+  }
+  return enforceOfficialPrices(merged);
+}
 
 export default function App() {
   const [tab, setTab] = useState<TabId>(() => {
@@ -94,7 +133,7 @@ export default function App() {
     return 'home';
   });
   const [players, setPlayers] = useState<Player[]>(() =>
-    enforceOfficialPrices(storage.loadPlayers() || initialPlayers)
+    mergeCatalogUpdates(storage.loadPlayers(), initialPlayers)
   );
   const [fixtures, setFixtures] = useState<Fixture[]>(() => storage.loadFixtures() || initialFixtures);
   const [team, setTeam] = useState<UserTeam>(() => storage.loadTeam() || defaultTeam);
@@ -105,7 +144,13 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [audioPrefs, setAudioPrefs] = useState<AudioPrefs>(() => storage.loadAudioPrefs());
   const [audioStatus, setAudioStatus] = useState<AudioPlaybackStatus>(stadiumAudio.getStatus());
-  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const {
+    platform: installPlatform,
+    isInstalled,
+    canPromptNative,
+    promptNativeInstall,
+  } = usePwaInstall();
+  const [showInstallModal, setShowInstallModal] = useState(false);
   const [liveSync, setLiveSync] = useState<LiveSyncState>({
     status: isApiFootballConfigured() ? 'idle' : 'unconfigured',
     messageFr: isApiFootballConfigured()
@@ -131,34 +176,58 @@ export default function App() {
   const [authChecking, setAuthChecking] = useState(true);
   const [cloudSyncing, setCloudSyncing] = useState(false);
   const [cloudSyncStatus, setCloudSyncStatus] = useState<string | null>(null);
-  const [versionConfig, setVersionConfig] = useState<AppVersionConfig | null>(null);
-  const [checkingVersion, setCheckingVersion] = useState(false);
+  const [versionGate, setVersionGate] = useState<VersionGateState>({ status: 'checking' });
+  const [checkingVersion, setCheckingVersion] = useState(true);
   const [showAdminVersionModal, setShowAdminVersionModal] = useState(false);
+  const [nowMillis, setNowMillis] = useState(() => Date.now());
+  const [remoteClubLocks, setRemoteClubLocks] = useState<RemoteClubLockConfig | null>(null);
 
-  const recheckVersion = useCallback(async () => {
+  const versionConfig: AppVersionConfig | null =
+    versionGate.status === 'update-required' || versionGate.status === 'up-to-date'
+      ? versionGate.config
+      : null;
+
+  const recheckVersion = useCallback(async (showSpinner = false) => {
+    if (showSpinner) {
+      setVersionGate({ status: 'checking' });
+    }
     setCheckingVersion(true);
     try {
-      const latest = await fetchVersionConfigOnce();
-      if (latest) setVersionConfig(latest);
+      const fetchResult = await fetchVersionFromServer();
+      setVersionGate(evaluateVersionGate(fetchResult));
     } finally {
       setCheckingVersion(false);
     }
   }, []);
 
-  // Real-time remote version config check (blocks outdated PWA even before sign-in)
+  // Mandatory server-only version check BEFORE any Google Sign-In or game UI
   useEffect(() => {
-    const unsub = subscribeVersionConfig((cfg) => {
-      if (cfg) setVersionConfig(cfg);
+    void recheckVersion(true);
+    const unsub = subscribeVersionConfig((fetchResult) => {
+      if (fetchResult.ok) {
+        setVersionGate(evaluateVersionGate(fetchResult));
+        setCheckingVersion(false);
+      } else {
+        setVersionGate((prev) =>
+          prev.status === 'checking' ? evaluateVersionGate(fetchResult) : prev
+        );
+        setCheckingVersion(false);
+      }
     });
     const onVisibility = () => {
       if (document.visibilityState === 'visible') {
-        void recheckVersion();
+        void recheckVersion(false);
       }
     };
+    const onOnline = () => {
+      void recheckVersion(false);
+    };
     document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('online', onOnline);
     return () => {
       unsub();
       document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('online', onOnline);
     };
   }, [recheckVersion]);
 
@@ -187,17 +256,35 @@ export default function App() {
       const uid = authUser?.uid;
       if (!uid || cloudSyncedUidRef.current !== uid) return;
       const pts = computePointsForTeam(updatedTeam);
-      void saveTeamToCloud(uid, updatedTeam, pts.weeklyPoints, pts.totalPoints).then((ok) => {
-        setCloudSyncStatus(
-          ok ? 'Sauvegardé dans le cloud' : 'Sauvegarde locale • Sync cloud en attente'
-        );
+      const map = new Map(playersRef.current.map((p) => [p.id, p]));
+      void saveTeamToCloud(uid, updatedTeam, pts.weeklyPoints, pts.totalPoints, map).then((res) => {
+        if (res.ok) {
+          setCloudSyncStatus('Sauvegardé dans le cloud');
+        } else if (res.permissionDenied) {
+          setCloudSyncStatus('Refusé par le serveur (match verrouillé)');
+          showToast('Action bloquée par le serveur : le match d’un club modifié est verrouillé.');
+        } else {
+          setCloudSyncStatus('Sauvegarde locale • Sync cloud en attente');
+        }
       });
     },
-    [authUser?.uid, computePointsForTeam]
+    [authUser?.uid, computePointsForTeam, showToast]
   );
 
-  // Firebase Auth listener + non-destructive cloud sync on login
+  // Per-club 6h match lock real-time ticker & Firestore override subscription
   useEffect(() => {
+    const id = window.setInterval(() => setNowMillis(Date.now()), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    if (versionGate.status !== 'up-to-date') return;
+    return subscribeClubLocks(setRemoteClubLocks);
+  }, [versionGate.status]);
+
+  // Firebase Auth listener ONLY starts after server version check passes (no pre-check login!)
+  useEffect(() => {
+    if (versionGate.status !== 'up-to-date') return;
     void handleRedirectSignInResult();
     const unsub = subscribeAuth((user) => {
       setAuthUser(user);
@@ -223,19 +310,33 @@ export default function App() {
       )
         .then((res) => {
           if (res.source === 'cloud' && res.team) {
-            setTeam(res.team);
-            storage.saveTeam(res.team);
+            const safeFormation = normalizeFormation(res.team.formation);
+            const normalizedCloudTeam: UserTeam = { ...res.team, formation: safeFormation };
+            const reconciledCloudTeam =
+              normalizedCloudTeam.members.length === 15 &&
+              !matchesFormation(safeFormation, normalizedCloudTeam.members, playersMap)
+                ? reconcileFormationLineup(safeFormation, normalizedCloudTeam, playersMap)
+                : normalizedCloudTeam;
+            setTeam(reconciledCloudTeam);
+            storage.saveTeam(reconciledCloudTeam);
             if (res.leagues) {
               setLeagues(res.leagues);
               storage.saveLeagues(res.leagues);
             }
             cloudSyncedUidRef.current = user.uid;
             setCloudSyncStatus('Synchronisé • Compte restauré');
-            showToast(`Équipe « ${res.team.teamName} » restaurée depuis le cloud.`);
+            showToast(`Équipe « ${reconciledCloudTeam.teamName} » restaurée depuis le cloud.`);
           } else if (res.source === 'migrated-local' || res.source === 'initialized-default') {
             if (res.team) {
-              setTeam(res.team);
-              storage.saveTeam(res.team);
+              const safeFormation = normalizeFormation(res.team.formation);
+              const normalizedLocal: UserTeam = { ...res.team, formation: safeFormation };
+              const reconciledLocal =
+                normalizedLocal.members.length === 15 &&
+                !matchesFormation(safeFormation, normalizedLocal.members, playersMap)
+                  ? reconcileFormationLineup(safeFormation, normalizedLocal, playersMap)
+                  : normalizedLocal;
+              setTeam(reconciledLocal);
+              storage.saveTeam(reconciledLocal);
             }
             cloudSyncedUidRef.current = user.uid;
             setCloudSyncStatus('Synchronisé • Sauvegarde active');
@@ -252,17 +353,7 @@ export default function App() {
         .finally(() => setCloudSyncing(false));
     });
     return unsub;
-  }, [computePointsForTeam, showToast]);
-
-  // Capture Chrome install prompt
-  useEffect(() => {
-    const handler = (e: Event) => {
-      e.preventDefault();
-      setInstallPrompt(e as BeforeInstallPromptEvent);
-    };
-    window.addEventListener('beforeinstallprompt', handler);
-    return () => window.removeEventListener('beforeinstallprompt', handler);
-  }, []);
+  }, [versionGate.status, computePointsForTeam, showToast]);
 
   // Audio controller init (runs once — never restarts when navigating tabs)
   useEffect(() => {
@@ -480,6 +571,10 @@ export default function App() {
 
   const playersById = useMemo(() => new Map(players.map((p) => [p.id, p])), [players]);
   const teamIds = useMemo(() => new Set(team.members.map((m) => m.playerId)), [team.members]);
+  const clubLocks = useMemo(
+    () => evaluateAllClubLocks(fixtures, nowMillis, remoteClubLocks),
+    [fixtures, nowMillis, remoteClubLocks]
+  );
 
   const squadCost = useMemo(
     () =>
@@ -504,44 +599,92 @@ export default function App() {
     [team.members, team.captainPlayerId, playersById]
   );
 
-  const handleInstall = async () => {
-    if (!installPrompt) return;
-    await installPrompt.prompt();
-    const choice = await installPrompt.userChoice;
-    if (choice.outcome === 'accepted') {
-      setInstallPrompt(null);
-      showToast('Application installée !');
+  const handleInstall = useCallback(async () => {
+    if (isInstalled) return;
+    if (installPlatform === 'ios-safari' || installPlatform === 'ios-other') {
+      setShowInstallModal(true);
+      return;
     }
-  };
+    if (canPromptNative) {
+      const outcome = await promptNativeInstall();
+      if (outcome === 'accepted') {
+        showToast('Application installée !');
+      }
+      return;
+    }
+    setShowInstallModal(true);
+  }, [isInstalled, installPlatform, canPromptNative, promptNativeInstall, showToast]);
 
   const handleChangeFormation = (formation: Formation) => {
-    const need = FORMATION_COUNTS[formation];
-    const squad = team.members
-      .map((m) => playersById.get(m.playerId))
-      .filter((p): p is Player => Boolean(p));
-    const newMembers = [] as UserTeam['members'];
-    const used = new Set<string>();
-    let slot = 0;
-
-    (['GK', 'DEF', 'MID', 'FWD'] as const).forEach((pos) => {
-      const candidates = squad
-        .filter((p) => p.position === pos)
-        .sort((a, b) => b.priceTnd - a.priceTnd)
-        .slice(0, need[pos]);
-      for (const p of candidates) {
-        used.add(p.id);
-        newMembers.push({ playerId: p.id, isStarter: true, slotOrder: slot++ });
-      }
-    });
-    for (const p of squad) {
-      if (!used.has(p.id)) {
-        newMembers.push({ playerId: p.id, isStarter: false, slotOrder: slot++ });
-      }
+    const resolution = resolveFormationWithLocks(formation, team, playersById, clubLocks);
+    if (!resolution.allowed) {
+      showToast(resolution.messageFr);
+      return;
     }
-    const updated: UserTeam = { ...team, formation, members: newMembers };
+    const updated = resolution.updatedTeam;
+    const starterCount = updated.members.filter((m) => m.isStarter).length;
+    const benchCount = updated.members.filter((m) => !m.isStarter).length;
     setTeam(updated);
     pushTeamUpdate(updated);
-    showToast(`Formation ${formation} appliquée.`);
+    showToast(`Formation ${formation} appliquée (${starterCount} titulaires, ${benchCount} remplaçants).`);
+  };
+
+  const handleSetCaptain = (id: string) => {
+    const incoming = playersById.get(id);
+    if (!incoming) return;
+    const incomingLock = getClubLockInfo(clubLocks, incoming.clubCode);
+    if (incomingLock?.isLocked) {
+      showToast(incomingLock.reasonFr || buildLockedMessage(incoming.clubCode, null, null, false));
+      return;
+    }
+    const prevCap = team.captainPlayerId ? playersById.get(team.captainPlayerId) : undefined;
+    if (prevCap && prevCap.id !== id) {
+      const prevLock = getClubLockInfo(clubLocks, prevCap.clubCode);
+      if (prevLock?.isLocked) {
+        showToast(
+          `Impossible de retirer le brassard de ${prevCap.shortName} : ${prevLock.reasonFr || `${prevCap.clubCode} verrouillé.`}`
+        );
+        return;
+      }
+    }
+    const nextVice =
+      team.viceCaptainPlayerId === id
+        ? team.captainPlayerId !== id
+          ? team.captainPlayerId
+          : team.members.find((m) => m.isStarter && m.playerId !== id)?.playerId ?? id
+        : team.viceCaptainPlayerId;
+    const updated = { ...team, captainPlayerId: id, viceCaptainPlayerId: nextVice };
+    setTeam(updated);
+    pushTeamUpdate(updated);
+    showToast(`${incoming.shortName} est maintenant capitaine (×2).`);
+  };
+
+  const handleSetViceCaptain = (id: string) => {
+    const incoming = playersById.get(id);
+    if (!incoming) return;
+    if (id === team.captainPlayerId) {
+      showToast('Ce joueur est déjà capitaine.');
+      return;
+    }
+    const incomingLock = getClubLockInfo(clubLocks, incoming.clubCode);
+    if (incomingLock?.isLocked) {
+      showToast(incomingLock.reasonFr || buildLockedMessage(incoming.clubCode, null, null, false));
+      return;
+    }
+    const prevVice = team.viceCaptainPlayerId ? playersById.get(team.viceCaptainPlayerId) : undefined;
+    if (prevVice && prevVice.id !== id) {
+      const prevLock = getClubLockInfo(clubLocks, prevVice.clubCode);
+      if (prevLock?.isLocked) {
+        showToast(
+          `Impossible de retirer le vice-capitanat de ${prevVice.shortName} : ${prevLock.reasonFr || `${prevVice.clubCode} verrouillé.`}`
+        );
+        return;
+      }
+    }
+    const updated = { ...team, viceCaptainPlayerId: id };
+    setTeam(updated);
+    pushTeamUpdate(updated);
+    showToast(`${incoming.shortName} est maintenant vice-capitaine.`);
   };
 
   const handleSwapPlayers = (idA: string, idB: string) => {
@@ -550,6 +693,16 @@ export default function App() {
     if (!pA || !pB) return;
     if (pA.position !== pB.position) {
       showToast('Échangez deux joueurs du même poste.');
+      return;
+    }
+    const lockA = getClubLockInfo(clubLocks, pA.clubCode);
+    if (lockA?.isLocked) {
+      showToast(lockA.reasonFr || buildLockedMessage(pA.clubCode, null, null, false));
+      return;
+    }
+    const lockB = getClubLockInfo(clubLocks, pB.clubCode);
+    if (lockB?.isLocked) {
+      showToast(lockB.reasonFr || buildLockedMessage(pB.clubCode, null, null, false));
       return;
     }
     const members = team.members.map((m) => {
@@ -563,7 +716,20 @@ export default function App() {
       }
       return m;
     });
-    const updated: UserTeam = { ...team, members };
+    const mA = members.find((m) => m.playerId === idA);
+    const mB = members.find((m) => m.playerId === idB);
+    let captainPlayerId = team.captainPlayerId;
+    if (captainPlayerId === idA && mA && !mA.isStarter) captainPlayerId = idB;
+    else if (captainPlayerId === idB && mB && !mB.isStarter) captainPlayerId = idA;
+    let viceCaptainPlayerId = team.viceCaptainPlayerId;
+    if (viceCaptainPlayerId === idA && mA && !mA.isStarter) viceCaptainPlayerId = idB;
+    else if (viceCaptainPlayerId === idB && mB && !mB.isStarter) viceCaptainPlayerId = idA;
+    if (viceCaptainPlayerId === captainPlayerId) {
+      viceCaptainPlayerId =
+        members.find((m) => m.isStarter && m.playerId !== captainPlayerId)?.playerId ??
+        captainPlayerId;
+    }
+    const updated: UserTeam = { ...team, captainPlayerId, viceCaptainPlayerId, members };
     setTeam(updated);
     pushTeamUpdate(updated);
     showToast(`${pA.shortName} ↔ ${pB.shortName}`);
@@ -588,6 +754,16 @@ export default function App() {
     }
     if (pOut.position !== pIn.position) {
       showToast('Le remplaçant doit occuper le même poste.');
+      return false;
+    }
+    const outLock = getClubLockInfo(clubLocks, pOut.clubCode);
+    if (outLock?.isLocked) {
+      showToast(outLock.reasonFr || buildLockedMessage(pOut.clubCode, null, null, false));
+      return false;
+    }
+    const inLock = getClubLockInfo(clubLocks, pIn.clubCode);
+    if (inLock?.isLocked) {
+      showToast(inLock.reasonFr || buildLockedMessage(pIn.clubCode, null, null, false));
       return false;
     }
     if (wouldExceedClubLimit(team.members, playersById, pIn, outId)) {
@@ -626,8 +802,10 @@ export default function App() {
       void saveTransferToCloud(authUser.uid, {
         outPlayerId: outId,
         outPlayerName: pOut.name,
+        outClubCode: pOut.clubCode,
         inPlayerId: inId,
         inPlayerName: pIn.name,
+        inClubCode: pIn.clubCode,
         priceDeltaTnd: inPrice - outPrice,
         matchweekNumber: selectedMw,
       });
@@ -686,19 +864,52 @@ export default function App() {
     { id: 'matchweeks', label: 'Journées', icon: <Calendar size={19} /> },
   ];
 
-  const updateRequired = isUpdateRequired(versionConfig);
-  if (updateRequired && versionConfig) {
+  if (versionGate.status === 'checking') {
+    return (
+      <VersionCheckGateScreen
+        errorMessage={null}
+        isChecking={true}
+        onRetry={() => void recheckVersion(true)}
+      />
+    );
+  }
+
+  if (versionGate.status === 'error') {
+    return (
+      <VersionCheckGateScreen
+        errorMessage={versionGate.messageFr}
+        isChecking={checkingVersion}
+        onRetry={() => void recheckVersion(true)}
+      />
+    );
+  }
+
+  if (versionGate.status === 'update-required') {
     return (
       <MandatoryUpdateScreen
-        config={versionConfig}
+        config={versionGate.config}
         isChecking={checkingVersion}
-        onRecheck={() => void recheckVersion()}
+        onRecheck={() => void recheckVersion(false)}
       />
     );
   }
 
   if (authChecking || !authUser) {
-    return <AuthGate isCheckingAuth={authChecking} />;
+    return (
+      <>
+        <AuthGate
+          isCheckingAuth={authChecking}
+          showInstallButton={!isInstalled}
+          onInstallClick={() => void handleInstall()}
+        />
+        {showInstallModal && (
+          <InstallAppModal
+            platform={installPlatform}
+            onClose={() => setShowInstallModal(false)}
+          />
+        )}
+      </>
+    );
   }
 
   return (
@@ -746,6 +957,17 @@ export default function App() {
 
         <div style={{ flex: 1 }} />
 
+        {!isInstalled && (
+          <button
+            className="rail-item"
+            onClick={() => void handleInstall()}
+            style={{ color: 'var(--gold-soft)', borderColor: 'rgba(240,194,75,0.35)' }}
+          >
+            <Download size={19} color="var(--gold)" />
+            <span>INSTALL APP</span>
+          </button>
+        )}
+
         <button className="rail-item" onClick={() => setShowSettings(true)}>
           <Music size={19} />
           <span>Audio & Paramètres</span>
@@ -789,7 +1011,8 @@ export default function App() {
               remainingBudget={remainingBudget}
               userTotalPoints={userTotalPoints}
               liveSync={liveSync}
-              canInstall={Boolean(installPrompt)}
+              isInstalled={isInstalled}
+              installSubtitle={getInstallSubtitle(installPlatform, canPromptNative)}
               musicEnabled={audioPrefs.enabled}
               onToggleMusic={() => handleToggleMusic(!audioPrefs.enabled)}
               onInstall={() => void handleInstall()}
@@ -802,15 +1025,12 @@ export default function App() {
             <MyTeamPage
               team={team}
               playersById={playersById}
+              clubLocks={clubLocks}
               remainingBudget={remainingBudget}
               userTotalPoints={userTotalPoints}
               onChangeFormation={handleChangeFormation}
-              onSetCaptain={(id) => {
-                const updated = { ...team, captainPlayerId: id };
-                setTeam(updated);
-                pushTeamUpdate(updated);
-                showToast('Capitaine (x2) mis à jour.');
-              }}
+              onSetCaptain={handleSetCaptain}
+              onSetViceCaptain={handleSetViceCaptain}
               onSwapPlayers={handleSwapPlayers}
               onRenameTeam={(name) => {
                 const updated = { ...team, teamName: name };
@@ -870,6 +1090,7 @@ export default function App() {
               team={team}
               clubs={clubs}
               players={players}
+              clubLocks={clubLocks}
               remainingBudget={remainingBudget}
               selectedOutId={transferOutId}
               onSelectOutId={setTransferOutId}
@@ -880,6 +1101,7 @@ export default function App() {
           {(tab === 'leaderboard' || tab === 'friends') && (
             <LeaderboardAndLeaguesPage
               mode={tab}
+              authUser={authUser}
               team={team}
               userTotalPoints={userTotalPoints}
               leagues={leagues}
@@ -925,6 +1147,7 @@ export default function App() {
           cloudSyncStatus={cloudSyncing ? 'Synchronisation…' : cloudSyncStatus}
           isAdmin={isAdminEmail(authUser.email)}
           onOpenVersionAdmin={() => setShowAdminVersionModal(true)}
+          onInstallClick={!isInstalled ? () => void handleInstall() : undefined}
           onSignOut={() => void signOutFromGoogle()}
           onClose={() => setShowSettings(false)}
           onToggle={handleToggleMusic}
@@ -946,10 +1169,17 @@ export default function App() {
         <AdminVersionModal
           currentConfig={versionConfig}
           onSaved={(saved) => {
-            setVersionConfig(saved);
+            setVersionGate(evaluateVersionGate({ ok: true, config: saved }));
             showToast('Configuration de mise à jour publiée.');
           }}
           onClose={() => setShowAdminVersionModal(false)}
+        />
+      )}
+
+      {showInstallModal && !isInstalled && (
+        <InstallAppModal
+          platform={installPlatform}
+          onClose={() => setShowInstallModal(false)}
         />
       )}
 

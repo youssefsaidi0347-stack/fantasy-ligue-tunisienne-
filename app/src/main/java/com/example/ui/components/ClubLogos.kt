@@ -163,3 +163,92 @@ fun ClubLogoBadge(
         }
     }
 }
+
+@DrawableRes
+fun clubJerseyResId(clubCode: String): Int? = when (clubCode.trim().uppercase()) {
+    "EST" -> R.drawable.ic_jersey_est
+    "CA" -> R.drawable.ic_jersey_ca
+    "ESS" -> R.drawable.ic_jersey_ess
+    "OB" -> R.drawable.ic_jersey_ob
+    "CAB" -> R.drawable.ic_jersey_cab
+    "ST" -> R.drawable.ic_jersey_st
+    "CSS" -> R.drawable.ic_jersey_css
+    "JSO" -> R.drawable.ic_jersey_jso
+    "USMO" -> R.drawable.ic_jersey_usmo
+    "USBG" -> R.drawable.ic_jersey_usbg
+    "ESZ" -> R.drawable.ic_jersey_esz
+    "ESM" -> R.drawable.ic_jersey_esm
+    "ASM" -> R.drawable.ic_jersey_asm
+    "CSHL" -> R.drawable.ic_jersey_cshl
+    "ESHS" -> R.drawable.ic_jersey_eshs
+    "PSSE" -> R.drawable.ic_jersey_psse
+    else -> null
+}
+
+/**
+ * Maillot réaliste à fond transparent pour chacun des 16 clubs de Ligue 1 tunisienne.
+ * Respecte strictement les proportions (64:76) via ContentScale.Fit sans découpe ni étirement.
+ * En cas de club inconnu, dessine un maillot générique aux couleurs du club (jamais le logo).
+ */
+@Composable
+fun ClubKitJerseyImage(
+    clubCode: String,
+    fallbackColorHex: Long,
+    modifier: Modifier = Modifier,
+    highlightGold: Boolean = false,
+    contentDescription: String = "Maillot $clubCode",
+) {
+    val jerseyRes = remember(clubCode) { clubJerseyResId(clubCode) }
+    val glowModifier = if (highlightGold) {
+        modifier.background(
+            brush = androidx.compose.ui.graphics.Brush.radialGradient(
+                colors = listOf(GoldAccent.copy(alpha = 0.42f), Color.Transparent),
+            ),
+            shape = RoundedCornerShape(14.dp),
+        )
+    } else {
+        modifier
+    }
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = glowModifier,
+    ) {
+        if (jerseyRes != null) {
+            Image(
+                painter = painterResource(jerseyRes),
+                contentDescription = contentDescription,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            val baseColor = Color(fallbackColorHex)
+            androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+                val w = size.width
+                val h = size.height
+                val path = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(w * 0.34f, h * 0.08f)
+                    quadraticTo(w * 0.50f, h * 0.16f, w * 0.66f, h * 0.08f)
+                    lineTo(w * 0.80f, h * 0.14f)
+                    lineTo(w * 0.96f, h * 0.36f)
+                    lineTo(w * 0.80f, h * 0.46f)
+                    lineTo(w * 0.74f, h * 0.35f)
+                    lineTo(w * 0.76f, h * 0.92f)
+                    lineTo(w * 0.24f, h * 0.92f)
+                    lineTo(w * 0.26f, h * 0.35f)
+                    lineTo(w * 0.20f, h * 0.46f)
+                    lineTo(w * 0.04f, h * 0.36f)
+                    lineTo(w * 0.20f, h * 0.14f)
+                    close()
+                }
+                drawPath(path = path, color = baseColor)
+                drawPath(
+                    path = path,
+                    color = Color.White.copy(alpha = 0.55f),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx()),
+                )
+            }
+        }
+    }
+}
+

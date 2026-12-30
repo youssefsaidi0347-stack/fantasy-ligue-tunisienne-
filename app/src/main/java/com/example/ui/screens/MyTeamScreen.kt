@@ -10,12 +10,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -23,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Star
@@ -59,7 +63,7 @@ import com.example.data.model.BudgetFormatter
 import com.example.data.model.Formation
 import com.example.data.model.Position
 import com.example.data.model.SquadRules
-import com.example.ui.components.ClubJerseyBadge
+import com.example.ui.components.ClubKitJerseyImage
 import com.example.ui.components.FootballPitchView
 import com.example.ui.components.PlayerDetailSheet
 import com.example.ui.components.PositionBadge
@@ -84,6 +88,7 @@ fun MyTeamScreen(
     state: FantasyUiState,
     onSelectFormation: (Formation) -> Unit,
     onSetCaptain: (String) -> Unit,
+    onSetViceCaptain: ((String) -> Unit)? = null,
     onSwapPlayerTap: (String) -> Unit,
     onCancelSwap: () -> Unit,
     onOpenTransferForPlayer: (String) -> Unit,
@@ -288,38 +293,80 @@ fun MyTeamScreen(
             }
         }
 
+        if (state.lockedClubsInSquad.isNotEmpty()) {
+            item {
+                Surface(
+                    color = ErrorRed.copy(alpha = 0.14f),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, ErrorRed.copy(alpha = 0.55f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("locked_clubs_banner"),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    ) {
+                        Icon(
+                            Icons.Rounded.Lock,
+                            contentDescription = "Clubs verrouillés",
+                            tint = ErrorRed,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        val lockedSummary = state.lockedClubsInSquad.joinToString(" • ") { info ->
+                            if (info.lockTimeLabel != null) "${info.clubCode} (${info.lockTimeLabel})" else info.clubCode
+                        }
+                        Text(
+                            text = "Verrouillés : $lockedSummary — Les autres clubs restent modifiables.",
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = TextWhite,
+                        )
+                    }
+                }
+            }
+        }
+
         // Formation Selector Chips
         item {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = "FORMATION TACTIQUE",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = GoldAccent,
-                )
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "FORMATION TACTIQUE",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = GoldAccent,
+                    )
+                    Text(
+                        text = "${state.starters.size} tit. • ${state.bench.size} remp.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextMuted,
+                    )
+                }
+                LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Formation.entries.forEach { formation ->
+                    items(Formation.entries, key = { it.name }) { formation ->
                         val selected = state.formation == formation
                         Surface(
                             onClick = { onSelectFormation(formation) },
                             color = if (selected) RoyalBlue else NavySurfaceElevated,
                             shape = RoundedCornerShape(10.dp),
                             border = BorderStroke(
-                                width = 1.dp,
+                                width = if (selected) 1.5.dp else 1.dp,
                                 color = if (selected) GoldAccent else BorderSubtle,
                             ),
                             modifier = Modifier
-                                .weight(1f)
                                 .height(48.dp)
                                 .testTag("formation_chip_${formation.displayName}"),
                         ) {
                             Box(
                                 contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(horizontal = 4.dp),
+                                modifier = Modifier.padding(horizontal = 16.dp),
                             ) {
                                 Text(
                                     text = formation.displayName,
@@ -371,6 +418,7 @@ fun MyTeamScreen(
                 formation = state.formation,
                 starters = state.starters,
                 swapPendingPlayerId = state.swapPendingPlayerId,
+                clubLocks = state.clubLocks,
                 onPlayerClick = { sp ->
                     if (state.swapPendingPlayerId != null) {
                         onSwapPlayerTap(sp.player.id)
@@ -403,12 +451,17 @@ fun MyTeamScreen(
             ) {
                 state.bench.forEach { sp ->
                     val isSelected = sp.player.id == state.swapPendingPlayerId
+                    val isLocked = state.isClubLocked(sp.player.clubCode)
                     Surface(
                         color = if (isSelected) GoldAccent.copy(alpha = 0.2f) else NavySurface,
                         shape = RoundedCornerShape(14.dp),
                         border = BorderStroke(
-                            width = if (isSelected) 1.5.dp else 1.dp,
-                            color = if (isSelected) GoldAccent else BorderSubtle,
+                            width = if (isSelected || isLocked) 1.5.dp else 1.dp,
+                            color = when {
+                                isSelected -> GoldAccent
+                                isLocked -> ErrorRed.copy(alpha = 0.7f)
+                                else -> BorderSubtle
+                            },
                         ),
                         modifier = Modifier
                             .weight(1f)
@@ -425,28 +478,51 @@ fun MyTeamScreen(
                     ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalArrangement = Arrangement.spacedBy(0.dp),
                         ) {
-                            ClubJerseyBadge(
-                                clubCode = sp.player.clubCode,
-                                colorHex = sp.player.clubColorHex,
-                                shirtNumber = sp.player.shirtNumber,
-                                size = 34.dp,
-                                highlightGold = isSelected,
-                            )
+                            Box(contentAlignment = Alignment.Center) {
+                                ClubKitJerseyImage(
+                                    clubCode = sp.player.clubCode,
+                                    fallbackColorHex = sp.player.clubColorHex,
+                                    highlightGold = isSelected,
+                                    contentDescription = "Maillot ${sp.player.club}",
+                                    modifier = Modifier
+                                        .widthIn(max = 58.dp)
+                                        .heightIn(max = 68.dp)
+                                        .aspectRatio(64f / 76f),
+                                )
+                                if (isLocked) {
+                                    Surface(
+                                        color = ErrorRed,
+                                        shape = RoundedCornerShape(999.dp),
+                                        modifier = Modifier
+                                            .align(Alignment.TopStart)
+                                            .size(18.dp)
+                                            .testTag("bench_lock_${sp.player.id}"),
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Lock,
+                                                contentDescription = "${sp.player.clubCode} verrouillé",
+                                                tint = TextWhite,
+                                                modifier = Modifier.size(11.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(5.dp))
                             Text(
                                 text = sp.player.shortName,
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = TextWhite,
+                                color = if (isLocked) TextMuted else TextWhite,
+                                textAlign = TextAlign.Center,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.fillMaxWidth(),
                             )
+                            Spacer(modifier = Modifier.height(3.dp))
                             PositionBadge(position = Position.fromName(sp.player.position))
-                            Text(
-                                text = sp.player.fantasyPoints?.let { "$it pts" } ?: "À vérif.",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = TextMuted,
-                            )
                         }
                     }
                 }
@@ -500,8 +576,11 @@ fun MyTeamScreen(
             isInSquad = true,
             isStarter = sp.isStarter,
             isCaptain = sp.isCaptain,
+            isViceCaptain = sp.isViceCaptain,
+            lockInfo = state.lockInfoFor(freshPlayer.clubCode),
             onDismiss = { inspectedPlayer = null },
             onSetCaptain = { onSetCaptain(freshPlayer.id) },
+            onSetViceCaptain = onSetViceCaptain?.let { fn -> { fn(freshPlayer.id) } },
             onStartSwap = { onSwapPlayerTap(freshPlayer.id) },
             onTransferPlayer = { onOpenTransferForPlayer(freshPlayer.id) },
         )

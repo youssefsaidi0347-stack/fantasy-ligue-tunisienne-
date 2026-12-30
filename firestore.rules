@@ -90,6 +90,9 @@ service cloud.firestore {
         data.members is list && data.members.size() <= 15 &&
         (data.members.size() == 0 || data.members[0] is map) &&
         (!('migratedFromLocal' in data) || data.migratedFromLocal is bool) &&
+        (!('membersByClub' in data) || (data.membersByClub is map && data.membersByClub.size() <= 16)) &&
+        (!('captainClubCode' in data) || data.captainClubCode == null || (data.captainClubCode is string && data.captainClubCode.size() <= 10)) &&
+        (!('viceCaptainClubCode' in data) || data.viceCaptainClubCode == null || (data.viceCaptainClubCode is string && data.viceCaptainClubCode.size() <= 10)) &&
         data.schemaVersion is int && data.schemaVersion >= 1 && data.schemaVersion <= 10 &&
         isValidTimestamp(data.createdAt) &&
         isValidTimestamp(data.updatedAt);
@@ -99,13 +102,93 @@ service cloud.firestore {
       return data.userId is string && data.userId == userId &&
         data.outPlayerId is string && data.outPlayerId.size() >= 1 && data.outPlayerId.size() <= 128 &&
         data.outPlayerName is string && data.outPlayerName.size() >= 1 && data.outPlayerName.size() <= 100 &&
+        (!('outClubCode' in data) || data.outClubCode == null || (data.outClubCode is string && data.outClubCode.size() <= 10)) &&
         data.inPlayerId is string && data.inPlayerId.size() >= 1 && data.inPlayerId.size() <= 128 &&
         data.inPlayerName is string && data.inPlayerName.size() >= 1 && data.inPlayerName.size() <= 100 &&
+        (!('inClubCode' in data) || data.inClubCode == null || (data.inClubCode is string && data.inClubCode.size() <= 10)) &&
         data.outPlayerId != data.inPlayerId &&
         (!('priceDeltaTnd' in data) || data.priceDeltaTnd == null || data.priceDeltaTnd is int) &&
         data.matchweekNumber is int && data.matchweekNumber >= 1 && data.matchweekNumber <= 38 &&
         data.timestampMillis is int && data.timestampMillis >= 0 &&
         isValidTimestamp(data.createdAt);
+    }
+
+    function clubLocksPath() {
+      return /databases/$(database)/documents/app_config/club_locks;
+    }
+
+    function isValidClubLocksConfig(data) {
+      return data.locks is map && data.locks.size() <= 20 &&
+        (!('kickoffs' in data) || (data.kickoffs is map && data.kickoffs.size() <= 20)) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isClubUnlocked(locks, code) {
+      return code == '' ||
+        !(code.upper() in locks) ||
+        !(locks[code.upper()] is timestamp) ||
+        request.time < locks[code.upper()];
+    }
+
+    function allLockedClubsUnchanged(locks, changed) {
+      return changed.size() == 0 || (
+        (!('EST' in changed) || !('EST' in locks) || request.time < locks.EST) &&
+        (!('CA' in changed) || !('CA' in locks) || request.time < locks.CA) &&
+        (!('ESS' in changed) || !('ESS' in locks) || request.time < locks.ESS) &&
+        (!('OB' in changed) || !('OB' in locks) || request.time < locks.OB) &&
+        (!('CAB' in changed) || !('CAB' in locks) || request.time < locks.CAB) &&
+        (!('ST' in changed) || !('ST' in locks) || request.time < locks.ST) &&
+        (!('CSS' in changed) || !('CSS' in locks) || request.time < locks.CSS) &&
+        (!('JSO' in changed) || !('JSO' in locks) || request.time < locks.JSO) &&
+        (!('USMO' in changed) || !('USMO' in locks) || request.time < locks.USMO) &&
+        (!('USBG' in changed) || !('USBG' in locks) || request.time < locks.USBG) &&
+        (!('ESZ' in changed) || !('ESZ' in locks) || request.time < locks.ESZ) &&
+        (!('ESM' in changed) || !('ESM' in locks) || request.time < locks.ESM) &&
+        (!('ASM' in changed) || !('ASM' in locks) || request.time < locks.ASM) &&
+        (!('CSHL' in changed) || !('CSHL' in locks) || request.time < locks.CSHL) &&
+        (!('ESHS' in changed) || !('ESHS' in locks) || request.time < locks.ESHS) &&
+        (!('PSSE' in changed) || !('PSSE' in locks) || request.time < locks.PSSE)
+      );
+    }
+
+    function teamMembersRespectLocks(locks, oldData, newData) {
+      return (
+        !('membersByClub' in oldData) || (
+          ('membersByClub' in newData) &&
+          allLockedClubsUnchanged(locks, newData.membersByClub.diff(oldData.membersByClub).affectedKeys())
+        )
+      ) && (
+        newData.captainPlayerId == oldData.captainPlayerId
+          ? (!('captainClubCode' in oldData) || newData.get('captainClubCode', '') == oldData.captainClubCode)
+          : (
+              isClubUnlocked(locks, oldData.get('captainClubCode', '')) &&
+              isClubUnlocked(locks, newData.get('captainClubCode', ''))
+            )
+      ) && (
+        newData.get('viceCaptainPlayerId', '') == oldData.get('viceCaptainPlayerId', '')
+          ? (!('viceCaptainClubCode' in oldData) || newData.get('viceCaptainClubCode', '') == oldData.viceCaptainClubCode)
+          : (
+              isClubUnlocked(locks, oldData.get('viceCaptainClubCode', '')) &&
+              isClubUnlocked(locks, newData.get('viceCaptainClubCode', ''))
+            )
+      );
+    }
+
+    function teamUpdateAllowedByClubLocks(oldData, newData) {
+      return !exists(clubLocksPath()) ||
+        teamMembersRespectLocks(get(clubLocksPath()).data.locks, oldData, newData);
+    }
+
+    function transferCreateAllowedByClubLocks(data) {
+      return !exists(clubLocksPath()) || (
+        ('outClubCode' in data) && data.outClubCode is string && data.outClubCode.size() >= 2 &&
+        ('inClubCode' in data) && data.inClubCode is string && data.inClubCode.size() >= 2 &&
+        transferClubsUnlocked(get(clubLocksPath()).data.locks, data.outClubCode, data.inClubCode)
+      );
+    }
+
+    function transferClubsUnlocked(locks, outClub, inClub) {
+      return isClubUnlocked(locks, outClub) && isClubUnlocked(locks, inClub);
     }
 
     function isValidPrivateLeague(data, userId) {
@@ -152,7 +235,8 @@ service cloud.firestore {
           incoming().keys().hasOnly([
             'userId', 'teamName', 'managerName', 'formation',
             'budgetTotalTnd', 'freeTransfersRemaining', 'captainPlayerId',
-            'viceCaptainPlayerId', 'weeklyPoints', 'totalPoints', 'members',
+            'captainClubCode', 'viceCaptainPlayerId', 'viceCaptainClubCode',
+            'weeklyPoints', 'totalPoints', 'members', 'membersByClub',
             'migratedFromLocal', 'schemaVersion', 'createdAt', 'updatedAt'
           ]) &&
           isValidFantasyTeam(incoming(), userId);
@@ -164,15 +248,16 @@ service cloud.firestore {
           incoming().budgetTotalTnd == existing().budgetTotalTnd &&
           incoming().diff(existing()).affectedKeys().hasOnly([
             'teamName', 'managerName', 'formation', 'freeTransfersRemaining',
-            'captainPlayerId', 'viceCaptainPlayerId', 'weeklyPoints',
-            'totalPoints', 'members', 'migratedFromLocal', 'schemaVersion',
-            'updatedAt'
-          ]);
+            'captainPlayerId', 'captainClubCode', 'viceCaptainPlayerId',
+            'viceCaptainClubCode', 'weeklyPoints', 'totalPoints', 'members',
+            'membersByClub', 'migratedFromLocal', 'schemaVersion', 'updatedAt'
+          ]) &&
+          teamUpdateAllowedByClubLocks(existing(), incoming());
 
         allow delete: if false;
       }
 
-      // 3. Owner-only transfer/replacement history (append-only)
+      // 3. Owner-only transfer/replacement history (append-only, enforces per-club 6h match lock)
       match /transfers/{transferId} {
         allow get: if isValidId(userId) && isValidId(transferId) && isOwner(userId);
         allow list: if isOwner(userId);
@@ -183,11 +268,12 @@ service cloud.firestore {
             'inPlayerName', 'matchweekNumber', 'timestampMillis', 'createdAt'
           ]) &&
           incoming().keys().hasOnly([
-            'userId', 'outPlayerId', 'outPlayerName', 'inPlayerId',
-            'inPlayerName', 'priceDeltaTnd', 'matchweekNumber',
-            'timestampMillis', 'createdAt'
+            'userId', 'outPlayerId', 'outPlayerName', 'outClubCode',
+            'inPlayerId', 'inPlayerName', 'inClubCode', 'priceDeltaTnd',
+            'matchweekNumber', 'timestampMillis', 'createdAt'
           ]) &&
-          isValidTransferRecord(incoming(), userId);
+          isValidTransferRecord(incoming(), userId) &&
+          transferCreateAllowedByClubLocks(incoming());
 
         allow update, delete: if false;
       }
@@ -218,25 +304,31 @@ service cloud.firestore {
       }
     }
 
-    // 5. Remote app version configuration (public single-doc read so outdated clients block pre-login; admin-only write)
+    // 5. Remote app configuration (public single-doc read for version & club_locks; admin-only write)
     match /app_config/{docId} {
-      allow get: if docId == 'version';
+      allow get: if docId == 'version' || docId == 'club_locks';
       allow list: if false;
 
-      allow create, update: if docId == 'version' && isAdmin() &&
-        incoming().keys().hasAll([
-          'latestVersion', 'minSupportedVersion',
-          'latestVersionCode', 'minSupportedVersionCode',
-          'androidUpdateUrl', 'webUpdateUrl',
-          'forceUpdate', 'updatedAt'
-        ]) &&
-        incoming().keys().hasOnly([
-          'latestVersion', 'minSupportedVersion',
-          'latestVersionCode', 'minSupportedVersionCode',
-          'androidUpdateUrl', 'webUpdateUrl',
-          'forceUpdate', 'message', 'updatedAt'
-        ]) &&
-        isValidAppVersionConfig(incoming());
+      allow create, update: if isAdmin() && (
+        (docId == 'version' &&
+          incoming().keys().hasAll([
+            'latestVersion', 'minSupportedVersion',
+            'latestVersionCode', 'minSupportedVersionCode',
+            'androidUpdateUrl', 'webUpdateUrl',
+            'forceUpdate', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'latestVersion', 'minSupportedVersion',
+            'latestVersionCode', 'minSupportedVersionCode',
+            'androidUpdateUrl', 'webUpdateUrl',
+            'forceUpdate', 'message', 'updatedAt'
+          ]) &&
+          isValidAppVersionConfig(incoming())) ||
+        (docId == 'club_locks' &&
+          incoming().keys().hasAll(['locks', 'updatedAt']) &&
+          incoming().keys().hasOnly(['locks', 'kickoffs', 'updatedAt']) &&
+          isValidClubLocksConfig(incoming()))
+      );
 
       allow delete: if false;
     }
@@ -261,6 +353,101 @@ service cloud.firestore {
         isValidNewsItem(incoming());
 
       allow delete: if isValidId(newsId) && isAdmin();
+    }
+
+    function isValidMatchweekId(id) {
+      return id is string && id.matches('^mw_([1-9]|[12][0-9]|30)$');
+    }
+
+    function isValidPublicProfile(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        (!('photoUrl' in data) || data.photoUrl == null || isValidOptionalHttpsUrl(data.photoUrl)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidLeaderboardMeta(data, matchweekId) {
+      return data.matchweekNumber is int && data.matchweekNumber >= 1 && data.matchweekNumber <= 30 &&
+        matchweekId == 'mw_' + string(data.matchweekNumber) &&
+        data.isValidated is bool &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidLeaderboardEntry(data, matchweekId, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        (!('photoUrl' in data) || data.photoUrl == null || isValidOptionalHttpsUrl(data.photoUrl)) &&
+        data.matchweekNumber is int && data.matchweekNumber >= 1 && data.matchweekNumber <= 30 &&
+        matchweekId == 'mw_' + string(data.matchweekNumber) &&
+        data.points is int && data.points >= 0 && data.points <= 5000 &&
+        data.validatedByAdmin is bool &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    // 7. Public manager profile (NO email/PII allowed — synced from Google displayName)
+    match /public_profiles/{userId} {
+      allow get: if isValidId(userId) && isSignedIn();
+      allow list: if false;
+
+      allow create: if isValidId(userId) && isOwner(userId) &&
+        incoming().keys().hasAll(['userId', 'displayName', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'photoUrl', 'createdAt', 'updatedAt']) &&
+        isValidPublicProfile(incoming(), userId);
+
+      allow update: if isValidId(userId) && isOwner(userId) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'photoUrl', 'createdAt', 'updatedAt']) &&
+        isValidPublicProfile(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    // 8. Global Leaderboard per matchweek (1..30) — NO email exposure, tamper-proof official points
+    match /leaderboards/{matchweekId} {
+      allow get: if isSignedIn() && isValidMatchweekId(matchweekId);
+      allow list: if isSignedIn();
+
+      allow create, update: if isAdmin() && isValidMatchweekId(matchweekId) &&
+        incoming().keys().hasAll(['matchweekNumber', 'isValidated', 'updatedAt']) &&
+        incoming().keys().hasOnly(['matchweekNumber', 'isValidated', 'updatedAt']) &&
+        isValidLeaderboardMeta(incoming(), matchweekId);
+
+      allow delete: if false;
+
+      match /entries/{userId} {
+        allow get, list: if isSignedIn() && isValidMatchweekId(matchweekId);
+
+        // Regular users may only register with points == 0 and validatedByAdmin == false.
+        // Only verified admin can create an entry with official validated points.
+        allow create: if isValidMatchweekId(matchweekId) && isValidId(userId) &&
+          incoming().keys().hasAll(['userId', 'displayName', 'matchweekNumber', 'points', 'validatedByAdmin', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'displayName', 'photoUrl', 'matchweekNumber', 'points', 'validatedByAdmin', 'updatedAt']) &&
+          isValidLeaderboardEntry(incoming(), matchweekId, userId) &&
+          (
+            (isOwner(userId) && incoming().points == 0 && incoming().validatedByAdmin == false) ||
+            isAdmin()
+          );
+
+        // Regular users may ONLY update their displayName/photoUrl/updatedAt; points & validation are immutable!
+        // Verified admin can update official points and validation status.
+        allow update: if isValidMatchweekId(matchweekId) && isValidId(userId) &&
+          incoming().keys().hasOnly(['userId', 'displayName', 'photoUrl', 'matchweekNumber', 'points', 'validatedByAdmin', 'updatedAt']) &&
+          isValidLeaderboardEntry(incoming(), matchweekId, userId) &&
+          incoming().userId == existing().userId &&
+          incoming().matchweekNumber == existing().matchweekNumber &&
+          (
+            (isOwner(userId) &&
+              incoming().points == existing().points &&
+              incoming().validatedByAdmin == existing().validatedByAdmin &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'updatedAt'])) ||
+            isAdmin()
+          );
+
+        allow delete: if isValidMatchweekId(matchweekId) && isValidId(userId) && isAdmin();
+      }
     }
   }
 }

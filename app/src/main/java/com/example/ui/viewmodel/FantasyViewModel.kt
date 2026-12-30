@@ -22,6 +22,8 @@ import com.example.data.local.TeamMemberEntity
 import com.example.data.local.TransferLogEntity
 import com.example.data.local.UserTeamEntity
 import com.example.data.model.BudgetFormatter
+import com.example.data.model.ClubMatchLockEngine
+import com.example.data.model.ClubMatchLockInfo
 import com.example.data.model.ClubStandingRow
 import com.example.data.model.Formation
 import com.example.data.model.LeaderboardTab
@@ -31,6 +33,7 @@ import com.example.data.model.LiveSyncStatus
 import com.example.data.model.MatchweeksTab
 import com.example.data.model.PlayersViewMode
 import com.example.data.model.Position
+import com.example.data.model.RemoteClubLockConfig
 import com.example.data.model.SortOption
 import com.example.data.model.SquadRules
 import com.example.data.repository.ActionResult
@@ -105,7 +108,22 @@ data class FantasyUiState(
     // Notifications
     val reminderSettings: ReminderSettings = ReminderSettings(),
     val hasNotificationPermission: Boolean = false,
+    // Per-club 6h match lock states (keyed by UPPERCASE club code)
+    val clubLocks: Map<String, ClubMatchLockInfo> = emptyMap(),
 ) {
+    fun lockInfoFor(clubCode: String): ClubMatchLockInfo? =
+        ClubMatchLockEngine.getLockInfo(clubLocks, clubCode)
+
+    fun isClubLocked(clubCode: String): Boolean =
+        ClubMatchLockEngine.isClubLocked(clubLocks, clubCode)
+
+    val lockedClubsInSquad: List<ClubMatchLockInfo>
+        get() = squad
+            .mapNotNull { lockInfoFor(it.player.clubCode) }
+            .filter { it.isLocked }
+            .distinctBy { it.normalizedClubCode }
+            .sortedBy { it.clubCode }
+
     val formation: Formation
         get() = Formation.fromName(userTeam?.formationName ?: Formation.F_433.name)
 
@@ -240,6 +258,9 @@ class FantasyViewModel(application: Application) : AndroidViewModel(application)
     private val _filters = MutableStateFlow(FilterState())
     private val _reminderSettings = MutableStateFlow(NotificationPreferences.load(application))
     private val _hasPermission = MutableStateFlow(MatchweekNotificationHelper.hasNotificationPermission(application))
+    private val _nowMillis = MutableStateFlow(System.currentTimeMillis())
+    private val _remoteClubLocks = MutableStateFlow<RemoteClubLockConfig?>(null)
+    private var clubLocksListener: com.google.firebase.firestore.ListenerRegistration? = null
 
     private val _audioSettings = MutableStateFlow(AudioPreferences.load(application))
     val audioSettings: StateFlow<AudioSettings> = _audioSettings.asStateFlow()
@@ -294,22 +315,70 @@ class FantasyViewModel(application: Application) : AndroidViewModel(application)
             LeagueAndMatchData(mws, fixtures, lb, leagues, leagueMembers)
         },
         _filters,
-        _reminderSettings,
-        _hasPermission,
-    ) { core, extra, filters, reminderSettings, hasPermission ->
+        combine(_reminderSettings, _hasPermission, _nowMillis, _remoteClubLocks) { reminder, perm, nowMs, remoteLocks ->
+            LockAndMeta(reminder, perm, nowMs, remoteLocks)
+        },
+    ) { core, extra, filters, meta ->
+        val reminderSettings = meta.reminderSettings
+        val hasPermission = meta.hasPermission
+        val clubLocks = ClubMatchLockEngine.evaluateAllClubs(
+            fixtures = extra.fixtures,
+            nowMillis = meta.nowMillis,
+            remoteConfig = meta.remoteClubLocks,
+        )
         val playersMap = core.players.associateBy { it.id }
-        val captainId = core.team?.captainPlayerId
-        val viceId = core.team?.viceCaptainPlayerId
+        val activeFormation = Formation.fromName(core.team?.formationName ?: Formation.F_433.name)
+        val rawCaptainId = core.team?.captainPlayerId.orEmpty()
+        val rawViceId = core.team?.viceCaptainPlayerId.orEmpty()
 
-        val squadUi = core.members.mapNotNull { member ->
+        val rawSquadUi = core.members.mapNotNull { member ->
             val player = playersMap[member.playerId] ?: return@mapNotNull null
             SquadPlayerUi(
                 player = player,
                 isStarter = member.isStarter,
                 slotOrder = member.slotOrder,
-                isCaptain = player.id == captainId,
-                isViceCaptain = player.id == viceId,
+                isCaptain = player.id == rawCaptainId,
+                isViceCaptain = player.id == rawViceId,
             )
+        }
+
+        val squadUi = if (
+            rawSquadUi.size == com.example.data.model.FormationEngine.REQUIRED_SQUAD_SIZE &&
+            !com.example.data.model.FormationEngine.matchesFormation(
+                formation = activeFormation,
+                starters = rawSquadUi.filter { it.isStarter },
+                getPosition = { Position.fromName(it.player.position) },
+            )
+        ) {
+            val reconciled = com.example.data.model.FormationEngine.reconcile(
+                formation = activeFormation,
+                items = rawSquadUi,
+                getId = { it.player.id },
+                getPosition = { Position.fromName(it.player.position) },
+                getIsStarter = { it.isStarter },
+                getFantasyPoints = { it.player.fantasyPoints },
+                getPriceTnd = { it.player.priceTnd },
+                getName = { it.player.name },
+                captainId = rawCaptainId,
+                viceCaptainId = rawViceId,
+            )
+            reconciled.starters.mapIndexed { idx, sp ->
+                sp.copy(
+                    isStarter = true,
+                    slotOrder = idx,
+                    isCaptain = sp.player.id == reconciled.captainId,
+                    isViceCaptain = sp.player.id == reconciled.viceCaptainId,
+                )
+            } + reconciled.bench.mapIndexed { idx, sp ->
+                sp.copy(
+                    isStarter = false,
+                    slotOrder = reconciled.starters.size + idx,
+                    isCaptain = sp.player.id == reconciled.captainId,
+                    isViceCaptain = sp.player.id == reconciled.viceCaptainId,
+                )
+            }
+        } else {
+            rawSquadUi
         }
 
         val leaguesUi = extra.leagues.map { league ->
@@ -343,6 +412,7 @@ class FantasyViewModel(application: Application) : AndroidViewModel(application)
             transferOutPlayerId = filters.transferOutPlayerId,
             reminderSettings = reminderSettings,
             hasNotificationPermission = hasPermission,
+            clubLocks = clubLocks,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -361,6 +431,26 @@ class FantasyViewModel(application: Application) : AndroidViewModel(application)
         }
         StadiumMusicManager.applySettings(application, _audioSettings.value)
         startLivePollingIfConfigured()
+        startClubLockTicker()
+        clubLocksListener = cloudSyncRepository.observeRemoteClubLocks { config ->
+            _remoteClubLocks.value = config
+            repository.updateRemoteClubLockConfig(config)
+        }
+    }
+
+    private fun startClubLockTicker() {
+        viewModelScope.launch {
+            while (isActive) {
+                delay(30_000L)
+                _nowMillis.value = System.currentTimeMillis()
+            }
+        }
+    }
+
+    override fun onCleared() {
+        clubLocksListener?.remove()
+        clubLocksListener = null
+        super.onCleared()
     }
 
     private fun startLivePollingIfConfigured() {
@@ -630,6 +720,9 @@ class FantasyViewModel(application: Application) : AndroidViewModel(application)
             _cloudSyncStatus.value = if (res.isSuccess) {
                 "Sauvegardé dans le cloud"
             } else {
+                res.exceptionOrNull()?.message?.takeIf { it.contains("verrouillé", ignoreCase = true) }?.let {
+                    emitToast(it)
+                }
                 "Sauvegarde locale • Sync cloud en attente"
             }
         }
@@ -668,6 +761,14 @@ class FantasyViewModel(application: Application) : AndroidViewModel(application)
     fun setCaptain(playerId: String) {
         viewModelScope.launch {
             val res = repository.setCaptain(playerId)
+            if (res is ActionResult.Success) pushTeamInBackground()
+            handleResult(res)
+        }
+    }
+
+    fun setViceCaptain(playerId: String) {
+        viewModelScope.launch {
+            val res = repository.setViceCaptain(playerId)
             if (res is ActionResult.Success) pushTeamInBackground()
             handleResult(res)
         }
@@ -770,4 +871,11 @@ private data class LeagueAndMatchData(
     val leaderboard: List<LeaderboardEntryEntity>,
     val leagues: List<PrivateLeagueEntity>,
     val leagueMembers: List<LeagueMemberEntity>,
+)
+
+private data class LockAndMeta(
+    val reminderSettings: ReminderSettings,
+    val hasPermission: Boolean,
+    val nowMillis: Long,
+    val remoteClubLocks: RemoteClubLockConfig?,
 )

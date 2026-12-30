@@ -87,6 +87,9 @@ import com.example.ui.components.SettingsSheet
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.FriendsLeaguesScreen
 import com.example.ui.screens.MandatoryUpdateScreen
+import com.example.ui.screens.VersionCheckGateScreen
+import com.example.update.VersionFetchResult
+import com.example.update.VersionGateState
 import com.example.update.AppVersionConfig
 import com.example.update.AppVersionManager
 import com.google.firebase.Firebase
@@ -144,67 +147,105 @@ fun FantasyApp() {
     val lifecycleOwner = LocalLifecycleOwner.current
     val coroutineScope = rememberCoroutineScope()
 
-    val versionFlow = remember(context) { AppVersionManager.observeVersionConfig(context.applicationContext) }
-    val liveVersionConfig by versionFlow.collectAsStateWithLifecycle(initialValue = null)
-    var manualVersionConfig by remember { mutableStateOf<AppVersionConfig?>(null) }
-    var isCheckingVersion by remember { mutableStateOf(false) }
+    var gateState by remember { mutableStateOf<VersionGateState>(VersionGateState.Checking) }
+    var isCheckingVersion by remember { mutableStateOf(true) }
 
-    val effectiveVersionConfig = manualVersionConfig ?: liveVersionConfig
-
-    fun recheckVersion() {
-        if (isCheckingVersion) return
+    fun recheckVersion(showSpinner: Boolean = false) {
+        if (showSpinner) {
+            gateState = VersionGateState.Checking
+        }
         isCheckingVersion = true
         coroutineScope.launch {
             try {
-                manualVersionConfig = AppVersionManager.fetchVersionConfigOnce(context.applicationContext)
+                val fetchResult = AppVersionManager.fetchVersionFromServer(context.applicationContext)
+                gateState = AppVersionManager.evaluateGate(fetchResult)
             } finally {
                 isCheckingVersion = false
             }
         }
     }
 
-    // Re-check whenever app returns to foreground (e.g. after returning from update link)
+    // Mandatory initial server-only version check BEFORE any Google Sign-In or game screen
+    LaunchedEffect(Unit) {
+        recheckVersion(showSpinner = true)
+    }
+
+    // Real-time listener: locks immediately if admin raises minSupportedVersion during an active session
+    LaunchedEffect(Unit) {
+        AppVersionManager.observeVersionConfig(context.applicationContext).collect { result ->
+            when (result) {
+                is VersionFetchResult.Loaded -> {
+                    gateState = AppVersionManager.evaluateGate(result)
+                    isCheckingVersion = false
+                }
+                is VersionFetchResult.Failed -> {
+                    // Only block on live listener error if we haven't already verified up-to-date
+                    if (gateState is VersionGateState.Checking) {
+                        gateState = AppVersionManager.evaluateGate(result)
+                        isCheckingVersion = false
+                    }
+                }
+            }
+        }
+    }
+
+    // Re-check whenever app returns to foreground (e.g. after returning from GitHub Releases)
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                recheckVersion()
+                recheckVersion(showSpinner = false)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    LaunchedEffect(liveVersionConfig) {
-        if (liveVersionConfig != null) {
-            manualVersionConfig = liveVersionConfig
-        }
-    }
-
-    val updateRequired = AppVersionManager.isUpdateRequired(config = effectiveVersionConfig)
-
-    if (updateRequired && effectiveVersionConfig != null) {
-        MandatoryUpdateScreen(
-            config = effectiveVersionConfig,
-            isChecking = isCheckingVersion,
-            onRecheck = { recheckVersion() },
-        )
-        return
-    }
-
-    val authFlow = remember { Firebase.auth.authStateFlow() }
-    val currentUser by authFlow.collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
-
-    val signedInUser = currentUser
-    if (signedInUser == null) {
-        AuthScreen()
-    } else {
-        key(signedInUser.uid) {
-            AuthenticatedFantasyApp(
-                currentUser = signedInUser,
-                currentVersionConfig = effectiveVersionConfig,
-                onVersionConfigSaved = { manualVersionConfig = it },
-                viewModel = viewModel(key = signedInUser.uid),
+    when (val gate = gateState) {
+        is VersionGateState.Checking -> {
+            VersionCheckGateScreen(
+                errorMessage = null,
+                isChecking = true,
+                onRetry = { recheckVersion(showSpinner = true) },
             )
+            return
+        }
+
+        is VersionGateState.VerificationError -> {
+            VersionCheckGateScreen(
+                errorMessage = gate.messageFr,
+                isChecking = isCheckingVersion,
+                onRetry = { recheckVersion(showSpinner = true) },
+            )
+            return
+        }
+
+        is VersionGateState.UpdateRequired -> {
+            MandatoryUpdateScreen(
+                config = gate.config,
+                isChecking = isCheckingVersion,
+                onRecheck = { recheckVersion(showSpinner = false) },
+            )
+            return
+        }
+
+        is VersionGateState.UpToDate -> {
+            val authFlow = remember { Firebase.auth.authStateFlow() }
+            val currentUser by authFlow.collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
+            val signedInUser = currentUser
+            if (signedInUser == null) {
+                AuthScreen()
+            } else {
+                key(signedInUser.uid) {
+                    AuthenticatedFantasyApp(
+                        currentUser = signedInUser,
+                        currentVersionConfig = gate.config,
+                        onVersionConfigSaved = { saved ->
+                            gateState = AppVersionManager.evaluateGate(VersionFetchResult.Loaded(saved))
+                        },
+                        viewModel = viewModel(key = signedInUser.uid),
+                    )
+                }
+            }
         }
     }
 }
@@ -520,6 +561,7 @@ private fun AuthenticatedFantasyApp(
                                         state = state,
                                         onSelectFormation = viewModel::selectFormation,
                                         onSetCaptain = viewModel::setCaptain,
+                                        onSetViceCaptain = viewModel::setViceCaptain,
                                         onSwapPlayerTap = viewModel::startOrCompleteSwap,
                                         onCancelSwap = viewModel::cancelSwap,
                                         onOpenTransferForPlayer = { playerId ->
@@ -568,6 +610,12 @@ private fun AuthenticatedFantasyApp(
                                         onOpenLigue1Standings = {
                                             viewModel.selectMatchweeksTab(MatchweeksTab.STANDINGS)
                                             navigateTopLevel(Routes.MATCHWEEKS)
+                                        },
+                                        currentUser = currentUser,
+                                        onShowMessage = { msg ->
+                                            coroutineScope.launch {
+                                                snackbarHostState.showSnackbar(msg)
+                                            }
                                         },
                                     )
                                 }

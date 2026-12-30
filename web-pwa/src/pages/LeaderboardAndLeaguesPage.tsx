@@ -1,9 +1,12 @@
 import { useState } from 'react';
-import { Copy, Crown, Plus, Trophy, Users } from 'lucide-react';
+import type { User } from 'firebase/auth';
+import { Copy, Plus, Users } from 'lucide-react';
 import type { PrivateLeague, UserTeam } from '../types';
+import { GlobalLeaderboardPage } from './GlobalLeaderboardPage';
 
 interface LeaderboardPageProps {
   mode: 'leaderboard' | 'friends';
+  authUser?: User | null;
   team: UserTeam;
   userTotalPoints: number;
   leagues: PrivateLeague[];
@@ -14,6 +17,7 @@ interface LeaderboardPageProps {
 
 export function LeaderboardAndLeaguesPage({
   mode,
+  authUser,
   team,
   userTotalPoints,
   leagues,
@@ -25,72 +29,21 @@ export function LeaderboardAndLeaguesPage({
   const [inviteCode, setInviteCode] = useState('');
 
   if (mode === 'leaderboard') {
+    if (authUser) {
+      return <GlobalLeaderboardPage authUser={authUser} onToast={onToast} />;
+    }
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <div className="card" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <div
-            className="icon-medallion"
-            style={{ background: 'linear-gradient(135deg, rgba(240,194,75,0.3), rgba(199,149,34,0.22))', border: '1px solid rgba(240,194,75,0.5)' }}
-          >
-            <Trophy size={22} color="var(--gold)" />
-          </div>
-          <div>
-            <h1 className="font-display" style={{ fontSize: '1.6rem', fontWeight: 900, lineHeight: 1 }}>
-              CLASSEMENT <span style={{ color: 'var(--gold)' }}>FANTASY</span>
-            </h1>
-            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 2 }}>
-              Mis à jour en direct selon vos points vérifiés (+6 but / +4 passe)
-            </div>
-          </div>
-        </div>
-
-        <div
-          className="card"
-          style={{
-            borderColor: 'var(--gold)',
-            background: 'linear-gradient(100deg, rgba(240,194,75,0.22) 0%, rgba(20,38,68,0.95) 65%)',
-            boxShadow: 'var(--shadow-md), 0 0 28px rgba(240,194,75,0.16)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            padding: 18,
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-            <div
-              className="font-display"
-              style={{
-                width: 48,
-                height: 48,
-                borderRadius: 14,
-                background: 'linear-gradient(135deg,#fff1ba,#f0c24b,#c79522)',
-                color: '#0b162a',
-                fontWeight: 900,
-                fontSize: '1.5rem',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                boxShadow: 'var(--shadow-gold)',
-              }}
-            >
-              #1
-            </div>
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 900, fontSize: '1.05rem' }}>
-                <Crown size={16} color="var(--gold)" /> {team.teamName}
-              </div>
-              <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: 2 }}>
-                {team.managerName} • Ligue Tunisienne
-              </div>
-            </div>
-          </div>
-          <div style={{ textAlign: 'right' }}>
-            <div className="font-display" style={{ fontSize: '1.9rem', fontWeight: 900, color: 'var(--gold)', lineHeight: 1 }}>
-              {userTotalPoints}
-            </div>
-            <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Points</div>
-          </div>
-        </div>
+      <div
+        className="card"
+        style={{
+          background: '#14141a',
+          borderColor: '#f0c24b',
+          padding: 20,
+          textAlign: 'center',
+          color: '#f8f8fa',
+        }}
+      >
+        Connectez-vous avec Google pour consulter le classement mondial ({team.teamName}).
       </div>
     );
   }

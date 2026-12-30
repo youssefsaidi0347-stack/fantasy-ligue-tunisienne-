@@ -19,24 +19,23 @@ object SampleDataProvider {
     const val VERIFY_LABEL = "À vérifier"
 
     val allClubEntities: List<ClubEntity> = listOf(
-        // 8 clubs existants (192 joueurs fournis)
-        ClubEntity("EST", "Espérance Sportive de Tunis", "EST", 0xFFD9A326, 0xFFC62828, null, true, "20 joueurs enregistrés • logo officiel inclus", 1),
-        ClubEntity("CA", "Club Africain", "CA", 0xFFC62828, 0xFFF5F5F5, null, true, "20 joueurs enregistrés • logo officiel inclus", 2),
-        ClubEntity("ESS", "Étoile Sportive du Sahel", "ESS", 0xFFB71C1C, 0xFFF5F5F5, null, true, "21 joueurs enregistrés • logo officiel inclus", 3),
-        ClubEntity("OB", "Olympique Béja", "OB", 0xFFAD1457, 0xFFF5F5F5, null, true, "17 joueurs enregistrés • logo officiel inclus", 4),
-        ClubEntity("CAB", "Club Athlétique Bizertin", "CAB", 0xFFF9A825, 0xFF1E242B, null, true, "17 joueurs enregistrés • logo officiel inclus", 5),
-        ClubEntity("ST", "Stade Tunisien", "ST", 0xFF2E7D32, 0xFFC62828, null, true, "29 joueurs enregistrés • logo officiel inclus", 6),
-        ClubEntity("CSS", "Club Sportif Sfaxien", "CSS", 0xFF263238, 0xFFF5F5F5, null, true, "31 joueurs enregistrés • logo officiel inclus", 7),
-        ClubEntity("JSO", "Jeunesse Sportive d'El Omrane", "JSO", 0xFF00838F, 0xFFF5F5F5, null, true, "37 joueurs enregistrés • logo officiel inclus", 8),
-        // 8 clubs ajoutés (241 joueurs uniques intégrés • logos officiels inclus)
-        ClubEntity("USMo", "US Monastir", "USMo", 0xFF1565C0, 0xFFF5F5F5, null, true, "32 joueurs enregistrés • logo officiel inclus", 9),
-        ClubEntity("USBG", "US Ben Guerdane", "USBG", 0xFFF9A825, 0xFF1E242B, null, true, "21 joueurs enregistrés • 2 doublons résolus vers ESHS", 10),
-        ClubEntity("ESZ", "ES Zarzis", "ESZ", 0xFFD32F2F, 0xFFFBC02D, null, true, "30 joueurs enregistrés • logo officiel inclus", 11),
-        ClubEntity("ESM", "ES Métlaoui", "ESM", 0xFFFBC02D, 0xFFD32F2F, null, true, "35 joueurs enregistrés • logo officiel inclus", 12),
-        ClubEntity("ASM", "AS Marsa", "ASM", 0xFFF9A825, 0xFF2E7D32, null, true, "30 joueurs enregistrés • complété d'après sources 2025-2026", 13),
-        ClubEntity("CSHL", "CS Hammam-Lif", "CSHL", 0xFF2E7D32, 0xFFF5F5F5, null, false, "21 joueurs • effectif milieu à compléter (À vérifier)", 14),
-        ClubEntity("ESHS", "ES Hammam-Sousse", "ESHS", 0xFFFBC02D, 0xFF1E242B, null, true, "36 joueurs enregistrés • logo officiel inclus", 15),
-        ClubEntity("PSSE", "PS Sakiet Eddaïer", "PSSE", 0xFF1E88E5, 0xFFF5F5F5, null, true, "36 joueurs enregistrés • logo officiel inclus", 16),
+        // 16 clubs officiels Ligue 1 tunisienne 2026-2027 (477 joueurs vérifiés : 433 initiaux + 44 ajoutés)
+        ClubEntity("EST", "Espérance Sportive de Tunis", "EST", 0xFFD9A326, 0xFFC62828, null, true, "28 joueurs • vérifié 2026-2027 (Adem Alilet inclus)", 1),
+        ClubEntity("CA", "Club Africain", "CA", 0xFFC62828, 0xFFF5F5F5, null, true, "25 joueurs • vérifié 2026-2027", 2),
+        ClubEntity("ESS", "Étoile Sportive du Sahel", "ESS", 0xFFB71C1C, 0xFFF5F5F5, null, true, "24 joueurs • vérifié 2026-2027 (Zakaria El Ayeb inclus)", 3),
+        ClubEntity("OB", "Olympique Béja", "OB", 0xFFAD1457, 0xFFF5F5F5, null, true, "21 joueurs • vérifié 2026-2027", 4),
+        ClubEntity("CAB", "Club Athlétique Bizertin", "CAB", 0xFFF9A825, 0xFF1E242B, null, true, "25 joueurs • vérifié 2026-2027", 5),
+        ClubEntity("ST", "Stade Tunisien", "ST", 0xFF2E7D32, 0xFFC62828, null, true, "30 joueurs • vérifié 2026-2027", 6),
+        ClubEntity("CSS", "Club Sportif Sfaxien", "CSS", 0xFF263238, 0xFFF5F5F5, null, true, "31 joueurs • vérifié 2026-2027", 7),
+        ClubEntity("JSO", "Jeunesse Sportive d'El Omrane", "JSO", 0xFF00838F, 0xFFF5F5F5, null, true, "39 joueurs • vérifié 2026-2027", 8),
+        ClubEntity("USMo", "US Monastir", "USMo", 0xFF1565C0, 0xFFF5F5F5, null, true, "32 joueurs • Raed Bouchniba corrigé DEF", 9),
+        ClubEntity("USBG", "US Ben Guerdane", "USBG", 0xFFF9A825, 0xFF1E242B, null, true, "24 joueurs • vérifié 2026-2027", 10),
+        ClubEntity("ESZ", "ES Zarzis", "ESZ", 0xFFD32F2F, 0xFFFBC02D, null, true, "31 joueurs • vérifié 2026-2027", 11),
+        ClubEntity("ESM", "ES Métlaoui", "ESM", 0xFFFBC02D, 0xFFD32F2F, null, true, "36 joueurs • vérifié 2026-2027", 12),
+        ClubEntity("ASM", "AS Marsa", "ASM", 0xFFF9A825, 0xFF2E7D32, null, true, "31 joueurs • vérifié 2026-2027", 13),
+        ClubEntity("CSHL", "CS Hammam-Lif", "CSHL", 0xFF2E7D32, 0xFFF5F5F5, null, true, "28 joueurs • milieux 2026-2027 complétés", 14),
+        ClubEntity("ESHS", "ES Hammam-Sousse", "ESHS", 0xFFFBC02D, 0xFF1E242B, null, true, "36 joueurs • vérifié 2026-2027", 15),
+        ClubEntity("PSSE", "PS Sakiet Eddaïer", "PSSE", 0xFF1E88E5, 0xFFF5F5F5, null, true, "36 joueurs • vérifié 2026-2027", 16),
     )
 
     val clubs: List<String> = allClubEntities.map { it.name }
@@ -93,7 +92,7 @@ object SampleDataProvider {
             makeList(fwds, Position.FWD)
     }
 
-    val players: List<PlayerEntity> =
+    val players: List<PlayerEntity> = (
         // 1. Espérance Sportive de Tunis (20)
         buildClubPlayers(
             clubName = "Espérance Sportive de Tunis",
@@ -418,7 +417,9 @@ object SampleDataProvider {
                     "Achref Matoussi" to 3.0, // Moyen
                 ),
             ) +
-            AdditionalClubsPlayers.players
+            AdditionalClubsPlayers.players +
+            Verified2026RosterUpdates.addedPlayers)
+        .map { Verified2026RosterUpdates.applyMetadataCorrection(it) }
 
     val defaultUserTeam = UserTeamEntity(
         id = 1,

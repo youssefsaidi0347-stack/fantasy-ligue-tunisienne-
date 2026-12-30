@@ -15,12 +15,20 @@ import {
   getDoc,
   getDocs,
   getFirestore,
+  onSnapshot,
   serverTimestamp,
   setDoc,
   updateDoc,
+  Timestamp,
 } from 'firebase/firestore';
-import type { Formation, Player, PrivateLeague, TeamMember, UserTeam } from '../types';
+import type { Player, PrivateLeague, TeamMember, UserTeam } from '../types';
 import { TOTAL_BUDGET_TND, normalizeClubKey, MAX_PLAYERS_PER_CLUB } from '../utils/format';
+import { normalizeFormation } from '../utils/formations';
+import {
+  buildMembersByClub,
+  normalizeClubCode,
+  type RemoteClubLockConfig,
+} from '../utils/clubMatchLocks';
 
 const FIRESTORE_DATABASE_ID =
   import.meta.env.VITE_FIREBASE_DATABASE_ID ||
@@ -42,7 +50,6 @@ export const db = getFirestore(app, FIRESTORE_DATABASE_ID);
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
-const ALLOWED_FORMATIONS = new Set<string>(['4-3-3', '4-4-2', '3-4-3', '3-5-2', '4-2-3-1']);
 const SCHEMA_VERSION = 1;
 
 function sanitizeId(raw: string, fallback: string): string {
@@ -103,11 +110,52 @@ export interface SyncOnLoginResult {
   errorMessage?: string;
 }
 
-function normalizeFormation(raw: unknown): Formation {
-  const s = typeof raw === 'string' ? raw : '4-3-3';
-  if (s === '4-3-3' || s === '4-4-2' || s === '3-4-3' || s === '3-5-2') return s;
-  return '4-3-3';
+export function subscribeClubLocks(
+  onUpdate: (config: RemoteClubLockConfig | null) => void
+): () => void {
+  const ref = doc(db, 'app_config', 'club_locks');
+  return onSnapshot(
+    ref,
+    (snap) => {
+      if (!snap.exists()) {
+        onUpdate(null);
+        return;
+      }
+      const data = snap.data() as Record<string, unknown>;
+      const lockAtMillisByClub: Record<string, number> = {};
+      const kickoffAtMillisByClub: Record<string, number> = {};
+
+      const toMillis = (v: unknown): number | null => {
+        if (v instanceof Timestamp) return v.toMillis();
+        if (typeof v === 'number' && Number.isFinite(v)) return v;
+        return null;
+      };
+
+      if (data.locks && typeof data.locks === 'object') {
+        for (const [k, v] of Object.entries(data.locks as Record<string, unknown>)) {
+          const ms = toMillis(v);
+          if (ms !== null) lockAtMillisByClub[normalizeClubCode(k)] = ms;
+        }
+      }
+      if (data.kickoffs && typeof data.kickoffs === 'object') {
+        for (const [k, v] of Object.entries(data.kickoffs as Record<string, unknown>)) {
+          const ms = toMillis(v);
+          if (ms !== null) kickoffAtMillisByClub[normalizeClubCode(k)] = ms;
+        }
+      }
+      const updatedMs = toMillis(data.updatedAt) ?? 0;
+      onUpdate({
+        lockAtMillisByClub,
+        kickoffAtMillisByClub,
+        updatedAtMillis: updatedMs,
+      });
+    },
+    (err) => {
+      console.warn('Unable to observe app_config/club_locks:', err);
+    }
+  );
 }
+
 
 function buildValidMembers(
   rawMembers: unknown,
@@ -169,6 +217,62 @@ async function upsertUserProfile(user: User) {
     }
   } catch (err) {
     logFirestoreError('WRITE', `users/${user.uid}`, err);
+  }
+
+  // Sync public manager profile (NO email/PII) and initial matchweek entry (points=0 if new)
+  const googleName = (user.displayName ?? '').trim().slice(0, 100);
+  const publicDisplayName =
+    googleName.length > 0 && !googleName.includes('@')
+      ? googleName
+      : googleName.includes('@')
+      ? googleName.split('@')[0].trim() || 'Entraîneur'
+      : 'Entraîneur';
+  const safePhoto =
+    user.photoURL && user.photoURL.length <= 500 && /^https:\/\/[^\s]+$/.test(user.photoURL.trim())
+      ? user.photoURL.trim()
+      : null;
+
+  try {
+    const pubRef = doc(db, 'public_profiles', user.uid);
+    const pubSnap = await getDoc(pubRef);
+    if (pubSnap.exists()) {
+      const updates: Record<string, unknown> = {
+        displayName: publicDisplayName,
+        updatedAt: serverTimestamp(),
+      };
+      if (safePhoto) updates.photoUrl = safePhoto;
+      await updateDoc(pubRef, updates);
+    } else {
+      const data: Record<string, unknown> = {
+        userId: user.uid,
+        displayName: publicDisplayName,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      if (safePhoto) data.photoUrl = safePhoto;
+      await setDoc(pubRef, data);
+    }
+  } catch (err) {
+    logFirestoreError('WRITE', `public_profiles/${user.uid}`, err);
+  }
+
+  try {
+    const entryRef = doc(db, 'leaderboards', 'mw_1', 'entries', user.uid);
+    const entrySnap = await getDoc(entryRef);
+    if (!entrySnap.exists()) {
+      const payload: Record<string, unknown> = {
+        userId: user.uid,
+        displayName: publicDisplayName,
+        matchweekNumber: 1,
+        points: 0,
+        validatedByAdmin: false,
+        updatedAt: serverTimestamp(),
+      };
+      if (safePhoto) payload.photoUrl = safePhoto;
+      await setDoc(entryRef, payload);
+    }
+  } catch (err) {
+    logFirestoreError('WRITE', `leaderboards/mw_1/entries/${user.uid}`, err);
   }
 }
 
@@ -287,13 +391,23 @@ export async function syncUserOnLogin(
     teamToUpload.members.find((m) => m.isStarter)?.playerId ||
     teamToUpload.members[0]?.playerId ||
     'unknown';
-  const formation = ALLOWED_FORMATIONS.has(teamToUpload.formation) ? teamToUpload.formation : '4-3-3';
+  const formation = normalizeFormation(teamToUpload.formation);
   const safeBudget = Math.max(
     1_000_000,
     Math.min(200_000_000, Math.round(teamToUpload.budgetTotalTnd || TOTAL_BUDGET_TND))
   );
 
   try {
+    const membersSlice = teamToUpload.members.slice(0, 15);
+    const membersByClub = buildMembersByClub(membersSlice, playersById);
+    const captainClubCode = playersById.get(captainId)?.clubCode
+      ? normalizeClubCode(playersById.get(captainId)!.clubCode)
+      : undefined;
+    const viceClubCode =
+      teamToUpload.viceCaptainPlayerId && playersById.get(teamToUpload.viceCaptainPlayerId)?.clubCode
+        ? normalizeClubCode(playersById.get(teamToUpload.viceCaptainPlayerId)!.clubCode)
+        : undefined;
+
     const payload: Record<string, unknown> = {
       userId: uid,
       teamName: (teamToUpload.teamName || defaultTeam.teamName).trim().slice(0, 60) || 'Mon Équipe',
@@ -306,19 +420,22 @@ export async function syncUserOnLogin(
       captainPlayerId: captainId.slice(0, 128),
       weeklyPoints: Math.max(0, Math.min(5000, Math.round(pts.weeklyPoints))),
       totalPoints: Math.max(0, Math.min(50000, Math.round(pts.totalPoints))),
-      members: teamToUpload.members.slice(0, 15).map((m) => ({
+      members: membersSlice.map((m) => ({
         playerId: m.playerId,
         isStarter: Boolean(m.isStarter),
         slotOrder: Math.round(m.slotOrder),
       })),
+      membersByClub,
       migratedFromLocal: hasLocalSquad,
       schemaVersion: SCHEMA_VERSION,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     };
+    if (captainClubCode) payload.captainClubCode = captainClubCode;
     if (teamToUpload.viceCaptainPlayerId) {
       payload.viceCaptainPlayerId = teamToUpload.viceCaptainPlayerId.slice(0, 128);
     }
+    if (viceClubCode) payload.viceCaptainClubCode = viceClubCode;
     await setDoc(teamRef, payload);
 
     for (const lg of localLeagues) {
@@ -339,24 +456,42 @@ export async function syncUserOnLogin(
   }
 }
 
+export interface SaveTeamResult {
+  ok: boolean;
+  permissionDenied?: boolean;
+}
+
 export async function saveTeamToCloud(
   uid: string,
   team: UserTeam,
   weeklyPoints: number,
-  totalPoints: number
-): Promise<boolean> {
+  totalPoints: number,
+  playersById?: Map<string, Player>
+): Promise<SaveTeamResult> {
   const teamRef = doc(db, 'users', uid, 'fantasy', 'team');
-  const formation = ALLOWED_FORMATIONS.has(team.formation) ? team.formation : '4-3-3';
+  const formation = normalizeFormation(team.formation);
   const captainId =
     team.captainPlayerId ||
     team.members.find((m) => m.isStarter)?.playerId ||
     team.members[0]?.playerId ||
     'unknown';
-  const membersPayload = team.members.slice(0, 15).map((m) => ({
+  const membersSlice = team.members.slice(0, 15);
+  const membersPayload = membersSlice.map((m) => ({
     playerId: m.playerId,
     isStarter: Boolean(m.isStarter),
     slotOrder: Math.round(m.slotOrder),
   }));
+  const membersByClub = playersById ? buildMembersByClub(membersSlice, playersById) : undefined;
+  const captainClubCode =
+    playersById && playersById.get(captainId)?.clubCode
+      ? normalizeClubCode(playersById.get(captainId)!.clubCode)
+      : undefined;
+  const viceClubCode =
+    playersById &&
+    team.viceCaptainPlayerId &&
+    playersById.get(team.viceCaptainPlayerId)?.clubCode
+      ? normalizeClubCode(playersById.get(team.viceCaptainPlayerId)!.clubCode)
+      : undefined;
 
   try {
     const existing = await getDoc(teamRef);
@@ -373,9 +508,12 @@ export async function saveTeamToCloud(
         schemaVersion: SCHEMA_VERSION,
         updatedAt: serverTimestamp(),
       };
+      if (membersByClub) updates.membersByClub = membersByClub;
+      if (captainClubCode) updates.captainClubCode = captainClubCode;
       if (team.viceCaptainPlayerId) {
         updates.viceCaptainPlayerId = team.viceCaptainPlayerId.slice(0, 128);
       }
+      if (viceClubCode) updates.viceCaptainClubCode = viceClubCode;
       await updateDoc(teamRef, updates);
     } else {
       const createData: Record<string, unknown> = {
@@ -397,15 +535,19 @@ export async function saveTeamToCloud(
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       };
+      if (membersByClub) createData.membersByClub = membersByClub;
+      if (captainClubCode) createData.captainClubCode = captainClubCode;
       if (team.viceCaptainPlayerId) {
         createData.viceCaptainPlayerId = team.viceCaptainPlayerId.slice(0, 128);
       }
+      if (viceClubCode) createData.viceCaptainClubCode = viceClubCode;
       await setDoc(teamRef, createData);
     }
-    return true;
+    return { ok: true };
   } catch (err) {
     logFirestoreError('UPDATE', `users/${uid}/fantasy/team`, err);
-    return false;
+    const code = (err as { code?: string })?.code ?? '';
+    return { ok: false, permissionDenied: code === 'permission-denied' };
   }
 }
 
@@ -414,8 +556,10 @@ export async function saveTransferToCloud(
   transfer: {
     outPlayerId: string;
     outPlayerName: string;
+    outClubCode?: string;
     inPlayerId: string;
     inPlayerName: string;
+    inClubCode?: string;
     priceDeltaTnd?: number | null;
     matchweekNumber: number;
   }
@@ -435,6 +579,8 @@ export async function saveTransferToCloud(
       timestampMillis: now,
       createdAt: serverTimestamp(),
     };
+    if (transfer.outClubCode) payload.outClubCode = normalizeClubCode(transfer.outClubCode);
+    if (transfer.inClubCode) payload.inClubCode = normalizeClubCode(transfer.inClubCode);
     if (typeof transfer.priceDeltaTnd === 'number') {
       payload.priceDeltaTnd = Math.round(transfer.priceDeltaTnd);
     }

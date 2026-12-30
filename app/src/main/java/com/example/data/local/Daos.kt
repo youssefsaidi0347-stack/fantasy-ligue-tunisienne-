@@ -48,6 +48,28 @@ interface PlayerDao {
     @Query(
         """
         UPDATE players
+        SET club = :club,
+            clubCode = :clubCode,
+            clubColorHex = :clubColorHex,
+            position = :position,
+            verificationStatus = :verificationStatus,
+            verificationNote = :verificationNote
+        WHERE id = :playerId
+        """
+    )
+    suspend fun updatePlayerRosterMetadata(
+        playerId: String,
+        club: String,
+        clubCode: String,
+        clubColorHex: Long,
+        position: String,
+        verificationStatus: String,
+        verificationNote: String,
+    )
+
+    @Query(
+        """
+        UPDATE players
         SET fantasyPoints = :fantasyPoints,
             lastWeekPoints = :lastWeekPoints,
             goals = :goals,

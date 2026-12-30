@@ -35,7 +35,8 @@ enum class Formation(
     F_433("4-3-3", 1, 4, 3, 3, listOf(3, 3, 4, 1)),
     F_442("4-4-2", 1, 4, 4, 2, listOf(2, 4, 4, 1)),
     F_352("3-5-2", 1, 3, 5, 2, listOf(2, 5, 3, 1)),
-    F_4231("4-2-3-1", 1, 4, 5, 1, listOf(1, 3, 2, 4, 1));
+    F_4231("4-2-3-1", 1, 4, 5, 1, listOf(1, 3, 2, 4, 1)),
+    F_343("3-4-3", 1, 3, 4, 3, listOf(3, 4, 3, 1));
 
     fun requiredCount(position: Position): Int = when (position) {
         Position.GK -> gk
@@ -45,8 +46,13 @@ enum class Formation(
     }
 
     companion object {
-        fun fromName(name: String): Formation =
-            entries.firstOrNull { it.name == name || it.displayName == name } ?: F_433
+        fun fromName(name: String): Formation {
+            val normalized = name.trim()
+            return entries.firstOrNull {
+                it.name.equals(normalized, ignoreCase = true) ||
+                    it.displayName.equals(normalized, ignoreCase = true)
+            } ?: F_433
+        }
     }
 }
 

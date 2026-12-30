@@ -243,11 +243,14 @@ fun TransfersScreen(
             }
 
             items(state.squad.sortedBy { Position.fromName(it.player.position).ordinal }, key = { "out_${it.player.id}" }) { sp ->
+                val outLockInfo = state.lockInfoFor(sp.player.clubCode)
+                val isOutLocked = outLockInfo?.isLocked == true
                 SurfaceCard(
+                    borderColor = if (isOutLocked) ErrorRed.copy(alpha = 0.6f) else BorderSubtle,
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
-                        .clickable { onSelectOutPlayer(sp.player.id) }
+                        .clickable { onSelectOutPlayer(if (isOutLocked) null else sp.player.id) }
                         .testTag("transfer_out_${sp.player.id}"),
                 ) {
                     Row(
@@ -266,7 +269,7 @@ fun TransfersScreen(
                             Text(
                                 text = sp.player.name,
                                 style = MaterialTheme.typography.titleMedium,
-                                color = TextWhite,
+                                color = if (isOutLocked) TextMuted else TextWhite,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -281,19 +284,31 @@ fun TransfersScreen(
                                     color = TextMuted,
                                 )
                             }
+                            if (isOutLocked) {
+                                Text(
+                                    text = "Verrouillé${outLockInfo?.lockTimeLabel?.let { " ($it)" }.orEmpty()}",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = ErrorRed,
+                                )
+                            }
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             Text(
                                 text = sp.player.priceTnd?.let { BudgetFormatter.formatCompactTnd(it) } ?: "À vérifier",
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                color = GoldAccent,
+                                color = if (isOutLocked) TextMuted else GoldAccent,
                             )
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Rounded.SwapHoriz, contentDescription = null, tint = TextMuted, modifier = Modifier.size(14.dp))
+                                Icon(
+                                    if (isOutLocked) Icons.Rounded.Lock else Icons.Rounded.SwapHoriz,
+                                    contentDescription = null,
+                                    tint = if (isOutLocked) ErrorRed else TextMuted,
+                                    modifier = Modifier.size(14.dp),
+                                )
                                 Text(
-                                    text = "Replace Player",
+                                    text = if (isOutLocked) " Verrouillé" else "Replace Player",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = TextMuted,
+                                    color = if (isOutLocked) ErrorRed else TextMuted,
                                 )
                             }
                         }
@@ -488,12 +503,15 @@ fun TransfersScreen(
                     squadClubCodesExcludingOut = squadClubsExcludingOut,
                     incomingClubCode = candidate.clubCode,
                 )
+                val inLockInfo = state.lockInfoFor(candidate.clubCode)
+                val outLockInfo = state.lockInfoFor(outPlayer.clubCode)
+                val isMatchLocked = inLockInfo?.isLocked == true || outLockInfo?.isLocked == true
                 val existingClubCount = state.clubCountFor(candidate.clubCode)
-                val isSelectable = canAfford && !clubLimitReached
+                val isSelectable = canAfford && !clubLimitReached && !isMatchLocked
 
                 SurfaceCard(
                     borderColor = when {
-                        clubLimitReached -> ErrorRed.copy(alpha = 0.55f)
+                        isMatchLocked || clubLimitReached -> ErrorRed.copy(alpha = 0.55f)
                         !canAfford -> ErrorRed.copy(alpha = 0.4f)
                         else -> BorderSubtle
                     },
@@ -527,6 +545,8 @@ fun TransfersScreen(
                             )
                             val projectedRemaining = state.budgetRemainingTnd - priceDelta
                             val statusText = when {
+                                outLockInfo?.isLocked == true -> "${outPlayer.clubCode} verrouillé (${outLockInfo.lockTimeLabel ?: "6h"})"
+                                inLockInfo?.isLocked == true -> "${candidate.clubCode} verrouillé (${inLockInfo.lockTimeLabel ?: "6h"})"
                                 clubLimitReached -> SquadRules.MAX_CLUB_ERROR_MESSAGE
                                 !canAfford -> "Budget insuffisant (${BudgetFormatter.formatCompactTnd(projectedRemaining)})"
                                 candidate.priceTnd == null || outPlayer.priceTnd == null -> "Prix officiel fixe (en attente)"
@@ -538,7 +558,7 @@ fun TransfersScreen(
                                 text = statusText,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = when {
-                                    clubLimitReached || !canAfford -> ErrorRed
+                                    isMatchLocked || clubLimitReached || !canAfford -> ErrorRed
                                     candidate.priceTnd == null || outPlayer.priceTnd == null -> GoldAccent
                                     priceDelta <= 0 -> SuccessGreen
                                     else -> GoldAccent
@@ -548,15 +568,15 @@ fun TransfersScreen(
                         Spacer(modifier = Modifier.width(8.dp))
                         Button(
                             onClick = { onExecuteTransfer(outPlayer.id, candidate.id) },
-                            enabled = canAfford || clubLimitReached,
+                            enabled = isMatchLocked || canAfford || clubLimitReached,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = when {
-                                    clubLimitReached -> ErrorRed.copy(alpha = 0.22f)
+                                    isMatchLocked || clubLimitReached -> ErrorRed.copy(alpha = 0.22f)
                                     canAfford -> GoldAccent
                                     else -> NavySurfaceElevated
                                 },
                                 contentColor = when {
-                                    clubLimitReached -> ErrorRed
+                                    isMatchLocked || clubLimitReached -> ErrorRed
                                     canAfford -> NavyDeep
                                     else -> TextMuted
                                 },
@@ -570,12 +590,19 @@ fun TransfersScreen(
                                 .testTag("transfer_confirm_${candidate.id}"),
                         ) {
                             Icon(
-                                imageVector = if (clubLimitReached) Icons.Rounded.Lock else Icons.Rounded.SyncAlt,
+                                imageVector = if (isMatchLocked || clubLimitReached) Icons.Rounded.Lock else Icons.Rounded.SyncAlt,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                             )
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text(if (clubLimitReached) "Max 3" else "Signer", fontWeight = FontWeight.Bold)
+                            Text(
+                                when {
+                                    isMatchLocked -> "Match"
+                                    clubLimitReached -> "Max 3"
+                                    else -> "Signer"
+                                },
+                                fontWeight = FontWeight.Bold,
+                            )
                         }
                     }
                 }

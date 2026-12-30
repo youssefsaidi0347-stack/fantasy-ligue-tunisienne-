@@ -8,6 +8,7 @@ import com.example.data.remote.OperationType
 import com.example.data.remote.logFirestoreError
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Source
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
@@ -15,16 +16,15 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 const val ADMIN_EMAIL = "youssefsaidi0347@gmail.com"
 const val GITHUB_REPO = "youssefsaidi0347-stack/fantasy-ligue-tunisienne-"
 const val OFFICIAL_ANDROID_UPDATE_URL = "https://github.com/$GITHUB_REPO/releases/latest"
 
 const val DEFAULT_MANDATORY_UPDATE_MESSAGE =
-    "MISE À JOUR OBLIGATOIRE\n" +
-        "Une nouvelle version de Fantasy Ligue Tunisienne est disponible !\n" +
-        "Veuillez mettre à jour votre application pour continuer à jouer.\n" +
-        "TAPEZ ICI POUR METTRE À JOUR"
+    "Une nouvelle version de Fantasy Ligue 1 Tunisienne est disponible.\n\n" +
+        "Veuillez mettre à jour votre application pour continuer à jouer."
 
 data class AppVersionConfig(
     val latestVersion: String = BuildConfig.VERSION_NAME,
@@ -37,18 +37,36 @@ data class AppVersionConfig(
     val message: String = DEFAULT_MANDATORY_UPDATE_MESSAGE,
 )
 
+/**
+ * Explicit pre-login gate state so the app NEVER renders Google Sign-In or game UI
+ * before Firestore /app_config/version has been checked against the server.
+ */
+sealed interface VersionGateState {
+    data object Checking : VersionGateState
+    data class UpdateRequired(val config: AppVersionConfig) : VersionGateState
+    data class UpToDate(val config: AppVersionConfig?) : VersionGateState
+    data class VerificationError(val messageFr: String) : VersionGateState
+}
+
+sealed interface VersionFetchResult {
+    data class Loaded(val config: AppVersionConfig?) : VersionFetchResult
+    data class Failed(val messageFr: String) : VersionFetchResult
+}
+
 object AppVersionManager {
     private const val TAG = "AppVersion"
     private const val CONFIG_COLLECTION = "app_config"
     private const val CONFIG_DOC_ID = "version"
     private const val CONFIG_PATH = "$CONFIG_COLLECTION/$CONFIG_DOC_ID"
+    private const val SERVER_CHECK_TIMEOUT_MS = 12_000L
 
     fun isAdminEmail(email: String?): Boolean =
         email?.trim()?.equals(ADMIN_EMAIL, ignoreCase = true) == true
 
     fun isValidOptionalHttpsUrl(url: String): Boolean {
         val trimmed = url.trim()
-        return trimmed.isEmpty() || (trimmed.startsWith("https://") && !trimmed.contains(' ') && trimmed.length <= 500)
+        return trimmed.isEmpty() ||
+            (trimmed.startsWith("https://") && !trimmed.contains(' ') && trimmed.length <= 500)
     }
 
     fun resolveAndroidUpdateUrl(config: AppVersionConfig?): String {
@@ -93,6 +111,26 @@ object AppVersionManager {
         return false
     }
 
+    /**
+     * Evaluates a server fetch result into a strict blocking gate state.
+     * On network/Firebase error, blocks entry so outdated clients cannot bypass the check.
+     */
+    fun evaluateGate(
+        fetchResult: VersionFetchResult,
+        currentVersionName: String = BuildConfig.VERSION_NAME,
+        currentVersionCode: Int = BuildConfig.VERSION_CODE,
+    ): VersionGateState = when (fetchResult) {
+        is VersionFetchResult.Failed -> VersionGateState.VerificationError(fetchResult.messageFr)
+        is VersionFetchResult.Loaded -> {
+            val cfg = fetchResult.config
+            if (cfg != null && isUpdateRequired(currentVersionName, currentVersionCode, cfg)) {
+                VersionGateState.UpdateRequired(cfg)
+            } else {
+                VersionGateState.UpToDate(cfg)
+            }
+        }
+    }
+
     private fun firestore(context: Context): FirebaseFirestore =
         FirebaseFirestore.getInstance(context.getString(R.string.firestore_database_id))
 
@@ -128,7 +166,11 @@ object AppVersionManager {
         )
     }
 
-    fun observeVersionConfig(context: Context): Flow<AppVersionConfig?> = callbackFlow {
+    /**
+     * Real-time listener on /app_config/version so already-open or already-signed-in sessions
+     * are locked immediately if an administrator publishes a new mandatory update.
+     */
+    fun observeVersionConfig(context: Context): Flow<VersionFetchResult> = callbackFlow {
         val registration = try {
             firestore(context)
                 .collection(CONFIG_COLLECTION)
@@ -136,37 +178,76 @@ object AppVersionManager {
                 .addSnapshotListener { snapshot, error ->
                     if (error != null) {
                         logFirestoreError(error, OperationType.GET, CONFIG_PATH)
+                        trySend(
+                            VersionFetchResult.Failed(
+                                "Impossible de vérifier la version officielle. Vérifiez votre connexion Internet."
+                            )
+                        )
                         return@addSnapshotListener
                     }
-                    if (snapshot != null && snapshot.exists()) {
-                        trySend(parseConfig(snapshot.data))
-                    } else {
-                        trySend(null)
+                    if (snapshot != null && !snapshot.metadata.isFromCache) {
+                        if (snapshot.exists()) {
+                            trySend(VersionFetchResult.Loaded(parseConfig(snapshot.data)))
+                        } else {
+                            trySend(VersionFetchResult.Loaded(null))
+                        }
+                    } else if (snapshot != null && snapshot.exists()) {
+                        // Emit cached config ONLY if it already requires an update (fail-safe blocking)
+                        val cachedCfg = parseConfig(snapshot.data)
+                        if (cachedCfg != null && isUpdateRequired(config = cachedCfg)) {
+                            trySend(VersionFetchResult.Loaded(cachedCfg))
+                        }
                     }
                 }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to attach version listener", e)
-            trySend(null)
+            trySend(
+                VersionFetchResult.Failed(
+                    "Impossible de contacter le serveur de mise à jour."
+                )
+            )
             null
         }
         awaitClose { registration?.remove() }
     }
 
-    suspend fun fetchVersionConfigOnce(context: Context): AppVersionConfig? =
+    /**
+     * Strict server-only version fetch (bypasses local Firestore cache) with timeout.
+     */
+    suspend fun fetchVersionFromServer(context: Context): VersionFetchResult =
         withContext(Dispatchers.IO) {
             try {
-                val snap = firestore(context)
-                    .collection(CONFIG_COLLECTION)
-                    .document(CONFIG_DOC_ID)
-                    .get()
-                    .await()
-                if (snap.exists()) parseConfig(snap.data) else null
+                val snap = withTimeoutOrNull(SERVER_CHECK_TIMEOUT_MS) {
+                    firestore(context)
+                        .collection(CONFIG_COLLECTION)
+                        .document(CONFIG_DOC_ID)
+                        .get(Source.SERVER)
+                        .await()
+                }
+                if (snap == null) {
+                    return@withContext VersionFetchResult.Failed(
+                        "La vérification de version a expiré. Vérifiez votre connexion puis réessayez."
+                    )
+                }
+                if (snap.exists()) {
+                    VersionFetchResult.Loaded(parseConfig(snap.data))
+                } else {
+                    VersionFetchResult.Loaded(null)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 logFirestoreError(e, OperationType.GET, CONFIG_PATH)
-                null
+                VersionFetchResult.Failed(
+                    "Impossible de vérifier la version officielle. Vérifiez votre connexion Internet."
+                )
             }
+        }
+
+    suspend fun fetchVersionConfigOnce(context: Context): AppVersionConfig? =
+        when (val res = fetchVersionFromServer(context)) {
+            is VersionFetchResult.Loaded -> res.config
+            is VersionFetchResult.Failed -> null
         }
 
     suspend fun saveVersionConfigAsAdmin(

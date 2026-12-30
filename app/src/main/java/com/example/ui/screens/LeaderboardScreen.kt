@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,139 +16,367 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowDownward
-import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.EmojiEvents
-import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Leaderboard
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.data.local.LeaderboardEntryEntity
+import coil.compose.SubcomposeAsyncImage
+import coil.request.ImageRequest
 import com.example.data.model.LeaderboardTab
-import com.example.ui.components.ClubLogoBadge
-import com.example.ui.components.DemoModeBanner
-import com.example.ui.components.ScreenTitleHeader
-import com.example.ui.components.SurfaceCard
-import com.example.ui.components.clubCodeByName
-import com.example.ui.theme.BorderSubtle
-import com.example.ui.theme.BronzeMedal
-import com.example.ui.theme.ErrorRed
-import com.example.ui.theme.GoldAccent
-import com.example.ui.theme.NavyBackground
-import com.example.ui.theme.NavyDeep
-import com.example.ui.theme.NavySurfaceElevated
-import com.example.ui.theme.RoyalBlue
-import com.example.ui.theme.SilverMedal
-import com.example.ui.theme.SuccessGreen
-import com.example.ui.theme.TextMuted
-import com.example.ui.theme.TextWhite
+import com.example.leaderboard.GlobalLeaderboardEntry
+import com.example.leaderboard.GlobalLeaderboardRepository
+import com.example.leaderboard.GlobalLeaderboardRules
+import com.example.leaderboard.MyRankingResult
+import com.example.leaderboard.RankedLeaderboardEntry
 import com.example.ui.viewmodel.FantasyUiState
+import com.example.update.AppVersionManager
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.firestore.DocumentSnapshot
+import kotlinx.coroutines.launch
+
+// Black, Red, and Gold palette for CLASSEMENT
+private val LbBlack = Color(0xFF0A0A0D)
+private val LbCardDark = Color(0xFF14141A)
+private val LbCardElevated = Color(0xFF1C1C24)
+private val LbRed = Color(0xFFE1262C)
+private val LbRedDeep = Color(0xFF8F1217)
+private val LbGold = Color(0xFFF0C24B)
+private val LbGoldSoft = Color(0xFFFFE082)
+private val LbSilver = Color(0xFFCFD4DE)
+private val LbBronze = Color(0xFFD08B5B)
+private val LbBorder = Color(0xFF2B2B36)
+private val LbText = Color(0xFFF8F8FA)
+private val LbMuted = Color(0xFFA2A2B0)
 
 @Composable
 fun LeaderboardScreen(
     state: FantasyUiState,
     onSelectTab: (LeaderboardTab) -> Unit,
     onOpenLigue1Standings: () -> Unit = {},
+    currentUser: FirebaseUser? = null,
+    onShowMessage: (String) -> Unit = {},
 ) {
-    val sorted = if (state.leaderboardTab == LeaderboardTab.GLOBAL) {
-        state.leaderboard.sortedByDescending { it.totalPoints }
-    } else {
-        state.leaderboard.sortedByDescending { it.weeklyPoints }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val repo = remember(context) { GlobalLeaderboardRepository.create(context.applicationContext) }
+    val isAdmin = AppVersionManager.isAdminEmail(currentUser?.email)
+
+    var selectedMatchweek by remember { mutableIntStateOf(1) }
+    var loadedLimit by remember { mutableIntStateOf(GlobalLeaderboardRules.PAGE_SIZE) }
+    var entries by remember { mutableStateOf<List<GlobalLeaderboardEntry>>(emptyList()) }
+    var lastSnapshot by remember { mutableStateOf<DocumentSnapshot?>(null) }
+    var hasMore by remember { mutableStateOf(false) }
+    var isLoading by remember { mutableStateOf(true) }
+    var isLoadingMore by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var isMwValidated by remember { mutableStateOf(false) }
+    var myRanking by remember { mutableStateOf(MyRankingResult(null, null, false)) }
+    var refreshNonce by remember { mutableIntStateOf(0) }
+    var showAdminSheet by remember { mutableStateOf(false) }
+    var isSavingAdmin by remember { mutableStateOf(false) }
+
+    // Ensure Google user profile + registration on selected matchweek (points = 0 if new)
+    LaunchedEffect(currentUser?.uid, selectedMatchweek, refreshNonce) {
+        val user = currentUser ?: return@LaunchedEffect
+        repo.syncPublicProfile(user)
+        repo.ensureLeaderboardRegistration(user, selectedMatchweek)
+        myRanking = repo.fetchMyRanking(selectedMatchweek, user.uid)
     }
 
-    val topThree = sorted.take(3)
-    val userIndex = sorted.indexOfFirst { it.isCurrentUser }
-    val userEntry = if (userIndex >= 0) sorted[userIndex] else null
+    // Real-time Top slice listener (auto-refreshes without sign-out)
+    LaunchedEffect(selectedMatchweek, loadedLimit, refreshNonce) {
+        isLoading = entries.isEmpty()
+        errorMessage = null
+        repo.observeTopEntries(selectedMatchweek, loadedLimit).collect { result ->
+            result.onSuccess { page ->
+                entries = page.entries
+                lastSnapshot = page.lastSnapshot
+                hasMore = page.hasMore
+                isLoading = false
+                errorMessage = null
+                currentUser?.uid?.let { uid ->
+                    myRanking = repo.fetchMyRanking(selectedMatchweek, uid)
+                }
+            }.onFailure {
+                isLoading = false
+                errorMessage = "Impossible de charger le classement mondial pour la Journée $selectedMatchweek."
+            }
+        }
+    }
+
+    LaunchedEffect(selectedMatchweek, refreshNonce) {
+        repo.observeMatchweekValidated(selectedMatchweek).collect { validated ->
+            isMwValidated = validated
+        }
+    }
+
+    val rankedList = remember(entries) { GlobalLeaderboardRules.rankEntries(entries) }
+    val podium = remember(rankedList) { rankedList.take(3) }
+    val userInTopList = remember(rankedList, currentUser?.uid) {
+        val uid = currentUser?.uid ?: return@remember null
+        rankedList.firstOrNull { it.entry.userId == uid }
+    }
+
+    fun loadMoreTop500() {
+        if (isLoadingMore || !hasMore || entries.size >= GlobalLeaderboardRules.TOP_LIMIT) return
+        val nextLimit = (loadedLimit + GlobalLeaderboardRules.PAGE_SIZE)
+            .coerceAtMost(GlobalLeaderboardRules.TOP_LIMIT)
+        if (nextLimit > loadedLimit) {
+            isLoadingMore = true
+            scope.launch {
+                val res = repo.fetchNextPage(
+                    matchweek = selectedMatchweek,
+                    after = lastSnapshot,
+                    currentCount = entries.size,
+                    pageSize = GlobalLeaderboardRules.PAGE_SIZE,
+                )
+                res.onSuccess { page ->
+                    val merged = (entries + page.entries).distinctBy { it.userId }
+                    entries = merged
+                    lastSnapshot = page.lastSnapshot
+                    hasMore = page.hasMore
+                    loadedLimit = nextLimit
+                }.onFailure {
+                    onShowMessage("Erreur lors du chargement des joueurs suivants.")
+                }
+                isLoadingMore = false
+            }
+        }
+    }
+
+    val displayUserRank = userInTopList?.rank ?: myRanking.rank
+    val displayUserEntry = userInTopList?.entry ?: myRanking.entry
+    val isOutsideTop500 = (displayUserRank != null && displayUserRank > GlobalLeaderboardRules.TOP_LIMIT) ||
+        myRanking.isOutsideTop500
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(NavyBackground),
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(Color(0xFF1A090B), LbBlack, LbBlack),
+                )
+            )
+            .testTag("global_leaderboard_list"),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        // Header
         item {
-            ScreenTitleHeader(
-                title = "Classement",
-                subtitle = if (state.leaderboardTab == LeaderboardTab.GLOBAL) {
-                    "Classement général des entraîneurs (démo)"
-                } else {
-                    "Classement de la semaine (démo)"
-                },
-            )
-        }
-
-        // Global / Weekly segmented chips
-        item {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            Surface(
+                color = LbCardDark,
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(1.dp, LbRed.copy(alpha = 0.55f)),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                LeaderboardTab.entries.forEach { tab ->
-                    val selected = state.leaderboardTab == tab
-                    FilterChip(
-                        selected = selected,
-                        onClick = { onSelectTab(tab) },
-                        label = {
-                            Text(
-                                text = tab.labelFr,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            containerColor = NavySurfaceElevated,
-                            labelColor = TextMuted,
-                            selectedContainerColor = GoldAccent,
-                            selectedLabelColor = NavyDeep,
-                        ),
-                        border = FilterChipDefaults.filterChipBorder(
-                            enabled = true,
-                            selected = selected,
-                            borderColor = BorderSubtle,
-                            selectedBorderColor = GoldAccent,
-                        ),
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(14.dp),
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("leaderboard_tab_${tab.name}"),
-                    )
+                            .size(46.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(
+                                Brush.linearGradient(listOf(LbRed, LbRedDeep))
+                            ),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Leaderboard,
+                            contentDescription = "Classement mondial",
+                            tint = LbGold,
+                            modifier = Modifier.size(26.dp),
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "CLASSEMENT ",
+                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Black),
+                                color = LbText,
+                            )
+                            Text(
+                                text = "MONDIAL",
+                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Black),
+                                color = LbGold,
+                            )
+                        }
+                        Text(
+                            text = "Top 500 officiel • Journée $selectedMatchweek • En direct",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = LbMuted,
+                        )
+                    }
+                    if (isAdmin) {
+                        IconButton(
+                            onClick = { showAdminSheet = true },
+                            modifier = Modifier.testTag("leaderboard_admin_score_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AdminPanelSettings,
+                                contentDescription = "Administrer les points officiels",
+                                tint = LbGold,
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = { refreshNonce += 1 },
+                        modifier = Modifier.testTag("leaderboard_refresh_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = "Actualiser le classement",
+                            tint = LbText,
+                        )
+                    }
                 }
             }
         }
 
+        // Matchweek selector 1..30
         item {
-            DemoModeBanner(
-                text = "Aucun faux classement inventé • Votre score s'actualisera dès l'ajout des points officiels (À vérifier).",
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = "JOURNÉE (1 À 30)",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = LbGold,
+                    )
+                    Surface(
+                        color = if (isMwValidated) LbGold.copy(alpha = 0.16f) else LbRed.copy(alpha = 0.16f),
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, if (isMwValidated) LbGold else LbRed),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        ) {
+                            if (isMwValidated) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Verified,
+                                    contentDescription = "Points validés",
+                                    tint = LbGold,
+                                    modifier = Modifier.size(13.dp),
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                            }
+                            Text(
+                                text = if (isMwValidated) "Officiel validé" else "En attente de validation",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = if (isMwValidated) LbGold else Color(0xFFFF8A8E),
+                            )
+                        }
+                    }
+                }
+
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("leaderboard_matchweek_selector"),
+                ) {
+                    items((GlobalLeaderboardRules.MIN_MATCHWEEK..GlobalLeaderboardRules.MAX_MATCHWEEK).toList()) { mw ->
+                        val selected = selectedMatchweek == mw
+                        Surface(
+                            color = if (selected) LbRed else LbCardElevated,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(
+                                width = if (selected) 1.5.dp else 1.dp,
+                                color = if (selected) LbGold else LbBorder,
+                            ),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    if (selectedMatchweek != mw) {
+                                        selectedMatchweek = mw
+                                        loadedLimit = GlobalLeaderboardRules.PAGE_SIZE
+                                        entries = emptyList()
+                                        lastSnapshot = null
+                                        hasMore = false
+                                    }
+                                }
+                                .testTag("leaderboard_mw_$mw"),
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                            ) {
+                                Text(
+                                    text = "J$mw",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Black),
+                                    color = if (selected) LbText else LbMuted,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // MY RANKING card (always visible even if user is outside Top 500)
+        item {
+            MyRankingCard(
+                matchweek = selectedMatchweek,
+                rank = displayUserRank,
+                entry = displayUserEntry,
+                fallbackName = GlobalLeaderboardRules.resolveGoogleDisplayName(currentUser?.displayName),
+                fallbackPhotoUrl = GlobalLeaderboardRules.sanitizeHttpsPhotoUrl(currentUser?.photoUrl?.toString()),
+                isOutsideTop500 = isOutsideTop500,
+                errorMessage = myRanking.errorMessage,
             )
         }
 
+        // Ligue 1 official 16-club standings button (preserved)
         item {
-            Button(
+            OutlinedButton(
                 onClick = onOpenLigue1Standings,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = RoyalBlue,
-                    contentColor = TextWhite,
+                border = BorderStroke(1.dp, LbGold.copy(alpha = 0.65f)),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = LbCardDark,
+                    contentColor = LbGold,
                 ),
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
@@ -158,7 +387,7 @@ fun LeaderboardScreen(
                 Icon(
                     imageVector = Icons.Rounded.EmojiEvents,
                     contentDescription = null,
-                    tint = GoldAccent,
+                    tint = LbGold,
                     modifier = Modifier.size(18.dp),
                 )
                 Spacer(modifier = Modifier.width(8.dp))
@@ -169,239 +398,545 @@ fun LeaderboardScreen(
             }
         }
 
-        // User snapshot card
-        if (userEntry != null) {
+        // Loading / Error / Empty states
+        if (isLoading && rankedList.isEmpty()) {
             item {
-                val points = if (state.leaderboardTab == LeaderboardTab.GLOBAL) userEntry.totalPoints else userEntry.weeklyPoints
-                Surface(
-                    color = RoyalBlue,
-                    shape = RoundedCornerShape(18.dp),
-                    border = BorderStroke(1.5.dp, GoldAccent),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(14.dp),
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .background(GoldAccent),
-                        ) {
-                            Text(
-                                text = "#${userIndex + 1}",
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Black),
-                                color = NavyDeep,
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "VOTRE POSITION",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = GoldAccent,
-                            )
-                            Text(
-                                text = userEntry.teamName,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = TextWhite,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text(
-                                text = "$points pts",
-                                style = MaterialTheme.typography.headlineMedium,
-                                color = GoldAccent,
-                            )
-                            Text(
-                                text = if (state.leaderboardTab == LeaderboardTab.GLOBAL) "Total" else "Semaine",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = TextMuted,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // Top 3 Podium
-        if (topThree.size == 3) {
-            item {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.Bottom,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    PodiumCard(
-                        entry = topThree[1],
-                        rank = 2,
-                        medalColor = SilverMedal,
-                        isGlobal = state.leaderboardTab == LeaderboardTab.GLOBAL,
-                        modifier = Modifier.weight(1f),
-                    )
-                    PodiumCard(
-                        entry = topThree[0],
-                        rank = 1,
-                        medalColor = GoldAccent,
-                        isGlobal = state.leaderboardTab == LeaderboardTab.GLOBAL,
-                        isChampion = true,
-                        modifier = Modifier.weight(1.1f),
-                    )
-                    PodiumCard(
-                        entry = topThree[2],
-                        rank = 3,
-                        medalColor = BronzeMedal,
-                        isGlobal = state.leaderboardTab == LeaderboardTab.GLOBAL,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-        }
-
-        // Full Ranking List
-        itemsIndexed(sorted, key = { _, item -> item.id }) { index, entry ->
-            val rank = index + 1
-            val points = if (state.leaderboardTab == LeaderboardTab.GLOBAL) entry.totalPoints else entry.weeklyPoints
-            val delta = entry.previousGlobalRank - entry.globalRank
-
-            SurfaceCard(
-                color = if (entry.isCurrentUser) RoyalBlue.copy(alpha = 0.85f) else NavySurfaceElevated,
-                borderColor = if (entry.isCurrentUser) GoldAccent else BorderSubtle.copy(alpha = 0.55f),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                        .padding(vertical = 36.dp),
+                ) {
+                    CircularProgressIndicator(color = LbGold)
+                }
+            }
+        } else if (errorMessage != null && rankedList.isEmpty()) {
+            item {
+                Surface(
+                    color = LbCardDark,
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, LbRed),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(18.dp),
+                    ) {
+                        Text(
+                            text = errorMessage.orEmpty(),
+                            color = Color(0xFFFF8A8E),
+                            textAlign = TextAlign.Center,
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Button(
+                            onClick = { refreshNonce += 1 },
+                            colors = ButtonDefaults.buttonColors(containerColor = LbRed),
+                            modifier = Modifier.height(48.dp),
+                        ) {
+                            Text("Réessayer", color = LbText)
+                        }
+                    }
+                }
+            }
+        } else if (rankedList.isEmpty()) {
+            item {
+                Surface(
+                    color = LbCardDark,
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, LbBorder),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(22.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.EmojiEvents,
+                            contentDescription = null,
+                            tint = LbGold.copy(alpha = 0.7f),
+                            modifier = Modifier.size(34.dp),
+                        )
+                        Text(
+                            text = "Aucun participant classé pour la Journée $selectedMatchweek",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = LbText,
+                            textAlign = TextAlign.Center,
+                        )
+                        Text(
+                            text = "Les classements se remplissent automatiquement avec les vrais comptes Google et les points officiels validés.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = LbMuted,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+            }
+        } else {
+            // Top 3 Podium (real users only)
+            item {
+                PodiumSection(podium = podium, currentUid = currentUser?.uid)
+            }
+
+            // Section header
+            item {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
-                        text = "$rank",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Black),
-                        color = when (rank) {
-                            1 -> GoldAccent
-                            2 -> SilverMedal
-                            3 -> BronzeMedal
-                            else -> TextMuted
-                        },
-                        modifier = Modifier.width(28.dp),
-                        textAlign = TextAlign.Center,
+                        text = "TOP 500 — JOURNÉE $selectedMatchweek",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Black),
+                        color = LbGold,
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    val favClubCode = clubCodeByName(entry.favoriteClub)
-                    if (favClubCode != null) {
-                        ClubLogoBadge(
-                            clubCode = favClubCode,
-                            size = 32.dp,
-                            contentDescription = "Logo ${entry.favoriteClub}",
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = entry.teamName,
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                color = TextWhite,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false),
-                            )
-                            if (entry.isCurrentUser) {
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Surface(
-                                    color = GoldAccent,
-                                    shape = RoundedCornerShape(6.dp),
-                                ) {
-                                    Text(
-                                        text = "VOUS",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black),
-                                        color = NavyDeep,
-                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-                                    )
-                                }
-                            }
-                        }
-                        Text(
-                            text = "${entry.managerName} • ${entry.favoriteClub}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextMuted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    // Trend arrow
-                    if (state.leaderboardTab == LeaderboardTab.GLOBAL) {
-                        val (icon, tint) = when {
-                            delta > 0 -> Icons.Rounded.ArrowUpward to SuccessGreen
-                            delta < 0 -> Icons.Rounded.ArrowDownward to ErrorRed
-                            else -> Icons.Rounded.Remove to TextMuted
-                        }
-                        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                    }
                     Text(
-                        text = "$points pts",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        color = if (entry.isCurrentUser) GoldAccent else TextWhite,
+                        text = "${rankedList.size} affichés",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = LbMuted,
                     )
+                }
+            }
+
+            // Rows up to #500
+            itemsIndexed(
+                items = rankedList,
+                key = { _, item -> item.entry.userId },
+            ) { _, ranked ->
+                val isCurrentUser = ranked.entry.userId == currentUser?.uid
+                LeaderboardRow(ranked = ranked, isCurrentUser = isCurrentUser)
+            }
+
+            // Pagination button up to 500
+            if (hasMore && rankedList.size < GlobalLeaderboardRules.TOP_LIMIT) {
+                item {
+                    Button(
+                        onClick = { loadMoreTop500() },
+                        enabled = !isLoadingMore,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = LbCardElevated,
+                            contentColor = LbGold,
+                        ),
+                        border = BorderStroke(1.dp, LbGold.copy(alpha = 0.6f)),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("leaderboard_load_more_button"),
+                    ) {
+                        Text(
+                            text = if (isLoadingMore) {
+                                "Chargement..."
+                            } else {
+                                "Charger plus (${rankedList.size} / ${GlobalLeaderboardRules.TOP_LIMIT})"
+                            },
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
                 }
             }
         }
 
-        item { Spacer(modifier = Modifier.height(8.dp)) }
+        item { Spacer(modifier = Modifier.height(12.dp)) }
+    }
+
+    if (showAdminSheet && isAdmin) {
+        AdminLeaderboardScoreSheet(
+            matchweek = selectedMatchweek,
+            defaultUid = currentUser?.uid.orEmpty(),
+            defaultDisplayName = GlobalLeaderboardRules.resolveGoogleDisplayName(currentUser?.displayName),
+            isSaving = isSavingAdmin,
+            onSave = { uid, name, pts, validateMw ->
+                isSavingAdmin = true
+                scope.launch {
+                    val res = repo.setOfficialPointsAsAdmin(
+                        matchweek = selectedMatchweek,
+                        targetUid = uid,
+                        targetDisplayName = name.ifBlank { null },
+                        points = pts,
+                        validateMatchweek = validateMw,
+                    )
+                    isSavingAdmin = false
+                    res.onSuccess {
+                        showAdminSheet = false
+                        refreshNonce += 1
+                        onShowMessage("Points officiels mis à jour pour J$selectedMatchweek.")
+                    }.onFailure { err ->
+                        onShowMessage("Échec : ${err.localizedMessage ?: "droits insuffisants"}")
+                    }
+                }
+            },
+            onDismiss = { if (!isSavingAdmin) showAdminSheet = false },
+        )
     }
 }
 
 @Composable
-private fun PodiumCard(
-    entry: LeaderboardEntryEntity,
-    rank: Int,
-    medalColor: Color,
-    isGlobal: Boolean,
-    isChampion: Boolean = false,
+private fun MyRankingCard(
+    matchweek: Int,
+    rank: Int?,
+    entry: GlobalLeaderboardEntry?,
+    fallbackName: String,
+    fallbackPhotoUrl: String?,
+    isOutsideTop500: Boolean,
+    errorMessage: String?,
+) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.5.dp, if (isOutsideTop500) LbRed else LbGold),
+        color = Color.Transparent,
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(
+                brush = Brush.horizontalGradient(
+                    colors = listOf(Color(0xFF2D0D11), Color(0xFF14141A), Color(0xFF211A0A)),
+                ),
+                shape = RoundedCornerShape(18.dp),
+            )
+            .testTag("my_ranking_card"),
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = "MY RANKING • J$matchweek",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black),
+                    color = LbGold,
+                )
+                if (isOutsideTop500) {
+                    Surface(
+                        color = LbRed,
+                        shape = RoundedCornerShape(6.dp),
+                    ) {
+                        Text(
+                            text = "HORS TOP 500",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black),
+                            color = LbText,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.linearGradient(listOf(LbGoldSoft, LbGold))
+                        ),
+                ) {
+                    Text(
+                        text = if (rank != null) "#$rank" else "—",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Black),
+                        color = LbBlack,
+                        maxLines = 1,
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                UserAvatar(
+                    name = entry?.displayName ?: fallbackName,
+                    photoUrl = entry?.photoUrl ?: fallbackPhotoUrl,
+                    ringColor = LbGold,
+                    sizeDp = 38,
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = entry?.displayName ?: fallbackName,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = LbText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = when {
+                            errorMessage != null -> errorMessage
+                            entry?.validatedByAdmin == true -> "Points officiels validés"
+                            else -> "En attente de validation officielle"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = LbMuted,
+                    )
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = "${entry?.points ?: 0}",
+                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Black),
+                        color = LbGold,
+                    )
+                    Text(
+                        text = "PTS",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = LbMuted,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PodiumSection(
+    podium: List<RankedLeaderboardEntry>,
+    currentUid: String?,
+) {
+    val first = podium.getOrNull(0) ?: return
+    val second = podium.getOrNull(1)
+    val third = podium.getOrNull(2)
+
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.Bottom,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("leaderboard_podium"),
+    ) {
+        if (second != null) {
+            PodiumSpot(
+                ranked = second,
+                medalEmoji = "🥈",
+                accent = LbSilver,
+                isChampion = false,
+                isCurrentUser = second.entry.userId == currentUid,
+                modifier = Modifier.weight(1f),
+            )
+        } else {
+            Spacer(modifier = Modifier.weight(1f))
+        }
+
+        PodiumSpot(
+            ranked = first,
+            medalEmoji = "🥇",
+            accent = LbGold,
+            isChampion = true,
+            isCurrentUser = first.entry.userId == currentUid,
+            modifier = Modifier.weight(1.18f),
+        )
+
+        if (third != null) {
+            PodiumSpot(
+                ranked = third,
+                medalEmoji = "🥉",
+                accent = LbBronze,
+                isChampion = false,
+                isCurrentUser = third.entry.userId == currentUid,
+                modifier = Modifier.weight(1f),
+            )
+        } else {
+            Spacer(modifier = Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun PodiumSpot(
+    ranked: RankedLeaderboardEntry,
+    medalEmoji: String,
+    accent: Color,
+    isChampion: Boolean,
+    isCurrentUser: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val pts = if (isGlobal) entry.totalPoints else entry.weeklyPoints
-    SurfaceCard(
-        borderColor = medalColor.copy(alpha = 0.7f),
+    Surface(
+        color = if (isChampion) Color(0xFF1F1607) else LbCardDark,
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(
+            width = if (isChampion || isCurrentUser) 1.5.dp else 1.dp,
+            color = accent,
+        ),
         modifier = modifier,
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = if (isChampion) 14.dp else 10.dp),
+                .padding(horizontal = 8.dp, vertical = if (isChampion) 16.dp else 11.dp),
         ) {
-            Icon(
-                imageVector = Icons.Rounded.EmojiEvents,
-                contentDescription = "Rang $rank",
-                tint = medalColor,
-                modifier = Modifier.size(if (isChampion) 28.dp else 22.dp),
+            Text(
+                text = medalEmoji,
+                style = MaterialTheme.typography.headlineSmall,
+            )
+            UserAvatar(
+                name = ranked.entry.displayName,
+                photoUrl = ranked.entry.photoUrl,
+                ringColor = accent,
+                sizeDp = if (isChampion) 46 else 38,
             )
             Text(
-                text = "#$rank",
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Black),
-                color = medalColor,
-            )
-            Text(
-                text = entry.teamName,
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                color = TextWhite,
+                text = ranked.entry.displayName,
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                color = LbText,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
             )
             Text(
-                text = "$pts pts",
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                color = medalColor,
+                text = "${ranked.entry.points} pts",
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Black),
+                color = accent,
             )
         }
+    }
+}
+
+@Composable
+private fun LeaderboardRow(
+    ranked: RankedLeaderboardEntry,
+    isCurrentUser: Boolean,
+) {
+    val accent = when (ranked.rank) {
+        1 -> LbGold
+        2 -> LbSilver
+        3 -> LbBronze
+        else -> LbMuted
+    }
+    val rankLabel = when (ranked.rank) {
+        1 -> "🥇"
+        2 -> "🥈"
+        3 -> "🥉"
+        else -> "${ranked.rank}"
+    }
+
+    Surface(
+        color = if (isCurrentUser) Color(0xFF281013) else LbCardDark,
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(
+            width = if (isCurrentUser) 1.5.dp else 1.dp,
+            color = if (isCurrentUser) LbGold else LbBorder,
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("leaderboard_row_${ranked.rank}"),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 11.dp),
+        ) {
+            Text(
+                text = rankLabel,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Black),
+                color = accent,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.width(34.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            UserAvatar(
+                name = ranked.entry.displayName,
+                photoUrl = ranked.entry.photoUrl,
+                ringColor = if (isCurrentUser) LbGold else LbBorder,
+                sizeDp = 36,
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = ranked.entry.displayName,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                        color = LbText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (isCurrentUser) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Surface(
+                            color = LbGold,
+                            shape = RoundedCornerShape(5.dp),
+                        ) {
+                            Text(
+                                text = "VOUS",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black),
+                                color = LbBlack,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                            )
+                        }
+                    }
+                }
+                if (ranked.entry.validatedByAdmin) {
+                    Text(
+                        text = "Score officiel validé",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = LbGold.copy(alpha = 0.85f),
+                    )
+                }
+            }
+            Text(
+                text = "${ranked.entry.points} pts",
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Black),
+                color = if (isCurrentUser || ranked.rank <= 3) accent else LbText,
+            )
+        }
+    }
+}
+
+@Composable
+private fun UserAvatar(
+    name: String,
+    photoUrl: String?,
+    ringColor: Color,
+    sizeDp: Int,
+) {
+    val initials = remember(name) {
+        name.trim()
+            .split(Regex("\\s+"))
+            .filter { it.isNotEmpty() }
+            .take(2)
+            .joinToString("") { it.first().uppercaseChar().toString() }
+            .ifEmpty { "E" }
+    }
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(sizeDp.dp)
+            .clip(CircleShape)
+            .background(LbCardElevated)
+            .padding(1.dp)
+            .clip(CircleShape)
+            .background(ringColor),
+    ) {
+        val inner = (sizeDp - 4).dp
+        if (photoUrl != null) {
+            SubcomposeAsyncImage(
+                model = ImageRequest.Builder(LocalContext.current)
+                    .data(photoUrl)
+                    .crossfade(true)
+                    .build(),
+                contentDescription = "Avatar de $name",
+                contentScale = ContentScale.Crop,
+                error = { InitialsCircle(initials, inner) },
+                loading = { InitialsCircle(initials, inner) },
+                modifier = Modifier
+                    .size(inner)
+                    .clip(CircleShape),
+            )
+        } else {
+            InitialsCircle(initials, inner)
+        }
+    }
+}
+
+@Composable
+private fun InitialsCircle(initials: String, size: androidx.compose.ui.unit.Dp) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(Color(0xFF23232E)),
+    ) {
+        Text(
+            text = initials,
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Black),
+            color = LbGold,
+        )
     }
 }

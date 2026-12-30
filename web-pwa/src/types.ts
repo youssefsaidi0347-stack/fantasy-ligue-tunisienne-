@@ -1,5 +1,5 @@
 export type Position = 'GK' | 'DEF' | 'MID' | 'FWD';
-export type Formation = '4-3-3' | '4-4-2' | '3-4-3' | '3-5-2';
+export type Formation = '4-3-3' | '4-4-2' | '3-5-2' | '4-2-3-1' | '3-4-3';
 export type TabId = 'home' | 'team' | 'players' | 'leaderboard' | 'matchweeks' | 'transfers' | 'friends' | 'news';
 
 export interface Club {

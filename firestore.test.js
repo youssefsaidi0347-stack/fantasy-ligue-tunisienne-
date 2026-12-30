@@ -320,4 +320,425 @@ test("Official news collection allows public read and restricts write/delete to 
   await assertSucceeds(adminDb.collection("news").doc("news_1").delete());
 });
 
+test("Public profiles forbid email PII, block list/delete, and allow owner write with signed-in get", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const now = new Date(Date.now() - 1000);
+
+  // Email field strictly forbidden in public_profiles
+  await assertFails(
+    aliceDb.collection("public_profiles").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      displayName: "Alice Ben Ali",
+      email: "alice@example.com",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Valid owner create
+  await assertSucceeds(
+    aliceDb.collection("public_profiles").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      displayName: "Alice Ben Ali",
+      photoUrl: "https://lh3.googleusercontent.com/a/example",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Signed-in get allowed; unauth get and list denied
+  await assertSucceeds(bobDb.collection("public_profiles").doc(ALICE_UID).get());
+  await assertFails(unauthDb.collection("public_profiles").doc(ALICE_UID).get());
+  await assertFails(bobDb.collection("public_profiles").get());
+
+  // Cross-user update and delete denied
+  await assertFails(
+    bobDb.collection("public_profiles").doc(ALICE_UID).update({
+      displayName: "Hijacked",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(aliceDb.collection("public_profiles").doc(ALICE_UID).delete());
+
+  // Owner displayName update succeeds without email
+  await assertSucceeds(
+    aliceDb.collection("public_profiles").doc(ALICE_UID).update({
+      displayName: "Alice Ben Ali Official",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+});
+
+test("Global leaderboard prevents point spoofing, email leaks, invalid matchweeks, and allows admin official scoring", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv
+    .authenticatedContext(ALICE_UID, { email: "alice@example.com", email_verified: true })
+    .firestore();
+  const bobDb = testEnv
+    .authenticatedContext(BOB_UID, { email: "bob@example.com", email_verified: true })
+    .firestore();
+  const adminDb = testEnv
+    .authenticatedContext("admin_uid", { email: "youssefsaidi0347@gmail.com", email_verified: true })
+    .firestore();
+  const now = new Date(Date.now() - 1000);
+
+  const mw1Entries = (db) => db.collection("leaderboards").doc("mw_1").collection("entries");
+
+  // Unauthenticated read/write denied
+  await assertFails(mw1Entries(unauthDb).get());
+  await assertFails(
+    mw1Entries(unauthDb).doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      displayName: "Alice",
+      matchweekNumber: 1,
+      points: 0,
+      validatedByAdmin: false,
+      updatedAt: now,
+    })
+  );
+
+  // Invalid matchweek IDs rejected (mw_0, mw_31)
+  await assertFails(
+    aliceDb.collection("leaderboards").doc("mw_0").collection("entries").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      displayName: "Alice",
+      matchweekNumber: 0,
+      points: 0,
+      validatedByAdmin: false,
+      updatedAt: now,
+    })
+  );
+  await assertFails(
+    aliceDb.collection("leaderboards").doc("mw_31").collection("entries").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      displayName: "Alice",
+      matchweekNumber: 31,
+      points: 0,
+      validatedByAdmin: false,
+      updatedAt: now,
+    })
+  );
+
+  // Email leakage strictly rejected
+  await assertFails(
+    mw1Entries(aliceDb).doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      displayName: "Alice",
+      email: "alice@example.com",
+      matchweekNumber: 1,
+      points: 0,
+      validatedByAdmin: false,
+      updatedAt: now,
+    })
+  );
+
+  // Point spoofing on create strictly rejected
+  await assertFails(
+    mw1Entries(aliceDb).doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      displayName: "Alice",
+      matchweekNumber: 1,
+      points: 99,
+      validatedByAdmin: false,
+      updatedAt: now,
+    })
+  );
+
+  // Spoofing validatedByAdmin strictly rejected
+  await assertFails(
+    mw1Entries(aliceDb).doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      displayName: "Alice",
+      matchweekNumber: 1,
+      points: 0,
+      validatedByAdmin: true,
+      updatedAt: now,
+    })
+  );
+
+  // Valid owner registration with 0 points, unvalidated
+  await assertSucceeds(
+    mw1Entries(aliceDb).doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      displayName: "Alice Google",
+      matchweekNumber: 1,
+      points: 0,
+      validatedByAdmin: false,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    mw1Entries(bobDb).doc(BOB_UID).set({
+      userId: BOB_UID,
+      displayName: "Bob Google",
+      matchweekNumber: 1,
+      points: 0,
+      validatedByAdmin: false,
+      updatedAt: now,
+    })
+  );
+
+  // Owner cannot tamper points or validatedByAdmin on update
+  await assertFails(
+    mw1Entries(aliceDb).doc(ALICE_UID).update({
+      points: 120,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(
+    mw1Entries(aliceDb).doc(ALICE_UID).update({
+      validatedByAdmin: true,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Cross-user update and owner delete denied
+  await assertFails(
+    mw1Entries(bobDb).doc(ALICE_UID).update({
+      displayName: "Spoof",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(mw1Entries(aliceDb).doc(ALICE_UID).delete());
+
+  // Verified admin can update official points and validate matchweek metadata
+  await assertSucceeds(
+    mw1Entries(adminDb).doc(ALICE_UID).update({
+      points: 78,
+      validatedByAdmin: true,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertSucceeds(
+    mw1Entries(adminDb).doc(BOB_UID).update({
+      points: 92,
+      validatedByAdmin: true,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertSucceeds(
+    adminDb.collection("leaderboards").doc("mw_1").set({
+      matchweekNumber: 1,
+      isValidated: true,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(
+    aliceDb.collection("leaderboards").doc("mw_1").set({
+      matchweekNumber: 1,
+      isValidated: true,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Owner can still sync their Google displayName without altering official points
+  await assertSucceeds(
+    mw1Entries(aliceDb).doc(ALICE_UID).update({
+      displayName: "Alice Tunisie",
+      updatedAt: new Date(Date.now() - 200),
+    })
+  );
+
+  // Signed-in users can query/list Top leaderboard entries (descending by points)
+  await assertSucceeds(mw1Entries(aliceDb).orderBy("points", "desc").limit(500).get());
+  await assertSucceeds(aliceDb.collection("leaderboards").doc("mw_1").get());
+  await assertSucceeds(adminDb.collection("leaderboards").doc("mw_30").collection("entries").doc(ALICE_UID).set({
+    userId: ALICE_UID,
+    displayName: "Alice Tunisie",
+    matchweekNumber: 30,
+    points: 64,
+    validatedByAdmin: true,
+    updatedAt: new Date(Date.now() - 100),
+  }));
+});
+
+test("Per-club 6h match locks: admin-only config, EST unlocked vs CA locked (mirrors 16h/14h at 09h)", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv
+    .authenticatedContext(ALICE_UID, { email: "alice@example.com", email_verified: true })
+    .firestore();
+  const adminDb = testEnv
+    .authenticatedContext("admin_uid", { email: "youssefsaidi0347@gmail.com", email_verified: true })
+    .firestore();
+
+  const nowMs = Date.now();
+  const HOUR = 60 * 60 * 1000;
+  // Mirrors: EST kickoff 16:00 (lock 10:00, +1h ahead -> UNLOCKED), CA kickoff 14:00 (lock 08:00, -1h past -> LOCKED)
+  const clubLocksConfig = {
+    kickoffs: {
+      EST: new Date(nowMs + 7 * HOUR),
+      CA: new Date(nowMs + 5 * HOUR),
+      ESS: new Date(nowMs + 9 * HOUR),
+    },
+    locks: {
+      EST: new Date(nowMs + 1 * HOUR),
+      CA: new Date(nowMs - 1 * HOUR),
+      ESS: new Date(nowMs + 3 * HOUR),
+    },
+    updatedAt: new Date(nowMs - 1000),
+  };
+
+  // Non-admin cannot write /app_config/club_locks
+  await assertFails(unauthDb.collection("app_config").doc("club_locks").set(clubLocksConfig));
+  await assertFails(aliceDb.collection("app_config").doc("club_locks").set(clubLocksConfig));
+
+  // Verified admin writes config; public get allowed; list & delete denied
+  await assertSucceeds(adminDb.collection("app_config").doc("club_locks").set(clubLocksConfig));
+  await assertSucceeds(unauthDb.collection("app_config").doc("club_locks").get());
+  await assertSucceeds(aliceDb.collection("app_config").doc("club_locks").get());
+  await assertFails(aliceDb.collection("app_config").get());
+  await assertFails(adminDb.collection("app_config").doc("club_locks").delete());
+
+  // Setup Alice's team with EST (unlocked) and CA (locked) players
+  const teamRef = aliceDb.collection("users").doc(ALICE_UID).collection("fantasy").doc("team");
+  const initialMembersByClub = {
+    CA: ["ca_def_01:1", "ca_mid_01:0"],
+    ESS: ["ess_mid_01:1"],
+    EST: ["est_fwd_01:1", "est_gk_01:1"],
+  };
+  await assertSucceeds(
+    teamRef.set(
+      validTeamPayload(ALICE_UID, {
+        captainPlayerId: "est_fwd_01",
+        captainClubCode: "EST",
+        viceCaptainPlayerId: "ess_mid_01",
+        viceCaptainClubCode: "ESS",
+        members: [
+          { playerId: "est_gk_01", isStarter: true, slotOrder: 0 },
+          { playerId: "ca_def_01", isStarter: true, slotOrder: 1 },
+          { playerId: "ess_mid_01", isStarter: true, slotOrder: 2 },
+          { playerId: "est_fwd_01", isStarter: true, slotOrder: 3 },
+          { playerId: "ca_mid_01", isStarter: false, slotOrder: 4 },
+        ],
+        membersByClub: initialMembersByClub,
+      })
+    )
+  );
+
+  // 1) Modifying ONLY EST (unlocked) succeeds while CA stays untouched
+  await assertSucceeds(
+    teamRef.update({
+      members: [
+        { playerId: "est_gk_01", isStarter: true, slotOrder: 0 },
+        { playerId: "ca_def_01", isStarter: true, slotOrder: 1 },
+        { playerId: "ess_mid_01", isStarter: true, slotOrder: 2 },
+        { playerId: "est_fwd_01", isStarter: false, slotOrder: 3 },
+        { playerId: "ca_mid_01", isStarter: false, slotOrder: 4 },
+      ],
+      membersByClub: {
+        ...initialMembersByClub,
+        EST: ["est_fwd_01:0", "est_gk_01:1"],
+      },
+      captainPlayerId: "ess_mid_01",
+      captainClubCode: "ESS",
+      updatedAt: new Date(nowMs - 500),
+    })
+  );
+
+  // 2) Modifying CA (locked) fails
+  await assertFails(
+    teamRef.update({
+      membersByClub: {
+        CA: ["ca_def_01:0", "ca_mid_01:1"],
+        ESS: ["ess_mid_01:1"],
+        EST: ["est_fwd_01:0", "est_gk_01:1"],
+      },
+      updatedAt: new Date(nowMs - 400),
+    })
+  );
+
+  // 3) Clearing or nulling membersByClub to bypass lock fails
+  await assertFails(
+    teamRef.update({
+      membersByClub: {},
+      updatedAt: new Date(nowMs - 300),
+    })
+  );
+  await assertFails(
+    teamRef.update({
+      membersByClub: null,
+      updatedAt: new Date(nowMs - 250),
+    })
+  );
+
+  // 4) Moving captain or vice-captain to a CA (locked) player fails
+  await assertFails(
+    teamRef.update({
+      captainPlayerId: "ca_def_01",
+      captainClubCode: "CA",
+      updatedAt: new Date(nowMs - 200),
+    })
+  );
+  await assertFails(
+    teamRef.update({
+      viceCaptainPlayerId: "ca_def_01",
+      viceCaptainClubCode: "CA",
+      updatedAt: new Date(nowMs - 200),
+    })
+  );
+
+  // 5) Transfers involving CA (out or in, or lowercase "ca") fail; omitting club codes fails
+  const trCol = aliceDb.collection("users").doc(ALICE_UID).collection("transfers");
+  await assertFails(
+    trCol.doc("tr_ca_out").set({
+      userId: ALICE_UID,
+      outPlayerId: "ca_def_01",
+      outPlayerName: "Joueur CA",
+      outClubCode: "CA",
+      inPlayerId: "ess_def_02",
+      inPlayerName: "Joueur ESS",
+      inClubCode: "ESS",
+      matchweekNumber: 1,
+      timestampMillis: nowMs - 1000,
+      createdAt: new Date(nowMs - 1000),
+    })
+  );
+  await assertFails(
+    trCol.doc("tr_ca_in_lower").set({
+      userId: ALICE_UID,
+      outPlayerId: "est_fwd_01",
+      outPlayerName: "Joueur EST",
+      outClubCode: "EST",
+      inPlayerId: "ca_fwd_09",
+      inPlayerName: "Joueur CA",
+      inClubCode: "ca",
+      matchweekNumber: 1,
+      timestampMillis: nowMs - 1000,
+      createdAt: new Date(nowMs - 1000),
+    })
+  );
+  await assertFails(
+    trCol.doc("tr_missing_codes").set({
+      userId: ALICE_UID,
+      outPlayerId: "est_fwd_01",
+      outPlayerName: "Joueur EST",
+      inPlayerId: "ess_fwd_02",
+      inPlayerName: "Joueur ESS",
+      matchweekNumber: 1,
+      timestampMillis: nowMs - 1000,
+      createdAt: new Date(nowMs - 1000),
+    })
+  );
+
+  // 6) Transfer between unlocked clubs (EST -> ESS) succeeds!
+  await assertSucceeds(
+    trCol.doc("tr_est_ess_ok").set({
+      userId: ALICE_UID,
+      outPlayerId: "est_fwd_01",
+      outPlayerName: "Joueur EST",
+      outClubCode: "EST",
+      inPlayerId: "ess_fwd_02",
+      inPlayerName: "Joueur ESS",
+      inClubCode: "ESS",
+      matchweekNumber: 1,
+      timestampMillis: nowMs - 1000,
+      createdAt: new Date(nowMs - 1000),
+    })
+  );
+});
+
+
+
 

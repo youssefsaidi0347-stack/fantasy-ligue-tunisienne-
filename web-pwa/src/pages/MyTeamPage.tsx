@@ -1,23 +1,36 @@
 import { useMemo, useState } from 'react';
-import { AlertTriangle, ArrowLeftRight, Crown, RotateCcw } from 'lucide-react';
+import { AlertTriangle, ArrowLeftRight, Crown, Lock, RotateCcw, Star } from 'lucide-react';
 import type { Formation, Player, UserTeam } from '../types';
 import {
-  FORMATION_COUNTS,
   formatTndShort,
   getSquadClubCounts,
   MAX_CLUB_ERROR_MESSAGE,
   MAX_PLAYERS_PER_CLUB,
   POSITION_COLORS,
 } from '../utils/format';
-import { ClubLogo } from '../components/ClubLogo';
+import {
+  buildPitchRows,
+  FORMATIONS,
+  matchesFormation,
+  normalizeFormation,
+  reconcileFormationLineup,
+} from '../utils/formations';
+import {
+  getClubLockInfo,
+  isClubLocked,
+  type ClubMatchLockInfo,
+} from '../utils/clubMatchLocks';
+import { ClubJersey } from '../components/ClubJersey';
 
 interface MyTeamPageProps {
   team: UserTeam;
   playersById: Map<string, Player>;
+  clubLocks: Record<string, ClubMatchLockInfo>;
   remainingBudget: number;
   userTotalPoints: number;
   onChangeFormation: (f: Formation) => void;
   onSetCaptain: (playerId: string) => void;
+  onSetViceCaptain: (playerId: string) => void;
   onSwapPlayers: (idA: string, idB: string) => void;
   onRenameTeam: (name: string) => void;
   onResetTeam: () => void;
@@ -25,15 +38,16 @@ interface MyTeamPageProps {
   onReplacePlayer: (playerId: string) => void;
 }
 
-const FORMATIONS: Formation[] = ['4-3-3', '4-4-2', '3-4-3', '3-5-2'];
 
 export function MyTeamPage({
   team,
   playersById,
+  clubLocks,
   remainingBudget,
   userTotalPoints,
   onChangeFormation,
   onSetCaptain,
+  onSetViceCaptain,
   onSwapPlayers,
   onRenameTeam,
   onResetTeam,
@@ -44,31 +58,44 @@ export function MyTeamPage({
   const [editingName, setEditingName] = useState(false);
   const [draftName, setDraftName] = useState(team.teamName);
 
-  const starters = team.members
-    .filter((m) => m.isStarter)
-    .map((m) => playersById.get(m.playerId))
-    .filter((p): p is Player => Boolean(p));
+  const activeFormation = normalizeFormation(team.formation);
+  const displayTeam = useMemo(() => {
+    if (
+      team.members.length === 15 &&
+      !matchesFormation(activeFormation, team.members, playersById)
+    ) {
+      return reconcileFormationLineup(activeFormation, { ...team, formation: activeFormation }, playersById);
+    }
+    return { ...team, formation: activeFormation };
+  }, [team, activeFormation, playersById]);
 
-  const bench = team.members
+  const startersWithOrder = displayTeam.members
+    .filter((m) => m.isStarter)
+    .map((m) => {
+      const player = playersById.get(m.playerId);
+      return player ? { player, slotOrder: m.slotOrder } : null;
+    })
+    .filter((x): x is { player: Player; slotOrder: number } => Boolean(x));
+
+  const bench = displayTeam.members
     .filter((m) => !m.isStarter)
+    .sort((a, b) => a.slotOrder - b.slotOrder)
     .map((m) => playersById.get(m.playerId))
     .filter((p): p is Player => Boolean(p));
 
   const clubCounts = useMemo(
-    () => getSquadClubCounts(team.members, playersById),
-    [team.members, playersById]
+    () => getSquadClubCounts(displayTeam.members, playersById),
+    [displayTeam.members, playersById]
   );
   const overLimitClubs = useMemo(
     () => Array.from(clubCounts.values()).filter((c) => c.count > MAX_PLAYERS_PER_CLUB),
     [clubCounts]
   );
 
-  const rows: Array<{ label: string; list: Player[] }> = [
-    { label: 'FWD', list: starters.filter((p) => p.position === 'FWD') },
-    { label: 'MID', list: starters.filter((p) => p.position === 'MID') },
-    { label: 'DEF', list: starters.filter((p) => p.position === 'DEF') },
-    { label: 'GK', list: starters.filter((p) => p.position === 'GK') },
-  ];
+  const rows = useMemo(
+    () => buildPitchRows(displayTeam.formation, startersWithOrder),
+    [displayTeam.formation, startersWithOrder]
+  );
 
   const handleTapPlayer = (p: Player) => {
     if (!selectedId) {
@@ -84,14 +111,25 @@ export function MyTeamPage({
   };
 
   const selectedPlayer = selectedId ? playersById.get(selectedId) || null : null;
+  const selectedLockInfo = selectedPlayer ? getClubLockInfo(clubLocks, selectedPlayer.clubCode) : undefined;
+  const selectedIsLocked = Boolean(selectedLockInfo?.isLocked);
   const selectedIsStarter = selectedId
-    ? team.members.some((m) => m.playerId === selectedId && m.isStarter)
+    ? displayTeam.members.some((m) => m.playerId === selectedId && m.isStarter)
     : false;
-  const starterCount =
-    FORMATION_COUNTS[team.formation].GK +
-    FORMATION_COUNTS[team.formation].DEF +
-    FORMATION_COUNTS[team.formation].MID +
-    FORMATION_COUNTS[team.formation].FWD;
+  const starterCount = startersWithOrder.length;
+
+  const lockedClubsInSquad = useMemo(() => {
+    const seen = new Map<string, ClubMatchLockInfo>();
+    for (const m of displayTeam.members) {
+      const p = playersById.get(m.playerId);
+      if (!p) continue;
+      const info = getClubLockInfo(clubLocks, p.clubCode);
+      if (info?.isLocked && !seen.has(info.normalizedClubCode)) {
+        seen.set(info.normalizedClubCode, info);
+      }
+    }
+    return Array.from(seen.values()).sort((a, b) => a.clubCode.localeCompare(b.clubCode));
+  }, [displayTeam.members, playersById, clubLocks]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -141,7 +179,7 @@ export function MyTeamPage({
           {FORMATIONS.map((f) => (
             <button
               key={f}
-              className={`chip ${team.formation === f ? 'active' : ''}`}
+              className={`chip ${displayTeam.formation === f ? 'active' : ''}`}
               onClick={() => onChangeFormation(f)}
             >
               {f}
@@ -201,13 +239,43 @@ export function MyTeamPage({
         </div>
       )}
 
+      {lockedClubsInSquad.length > 0 && (
+        <div
+          className="card"
+          role="status"
+          data-testid="locked-clubs-banner"
+          style={{
+            borderColor: 'rgba(239,90,90,0.6)',
+            background: 'rgba(239,90,90,0.14)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 9,
+            padding: '9px 13px',
+            fontSize: '0.78rem',
+            fontWeight: 700,
+            color: '#FFE3E3',
+          }}
+        >
+          <Lock size={15} color="#EF5A5A" />
+          <span>
+            Verrouillés :{' '}
+            {lockedClubsInSquad
+              .map((c) => (c.lockTimeLabel ? `${c.clubCode} (${c.lockTimeLabel})` : c.clubCode))
+              .join(' • ')}{' '}
+            — Les autres clubs restent modifiables.
+          </span>
+        </div>
+      )}
+
       {/* Selected Player Action Bar */}
       {selectedPlayer && (
         <div
           className="card"
           style={{
-            borderColor: 'var(--gold)',
-            background: 'linear-gradient(95deg, rgba(240,194,75,0.2), rgba(20,38,68,0.95))',
+            borderColor: selectedIsLocked ? '#EF5A5A' : 'var(--gold)',
+            background: selectedIsLocked
+              ? 'linear-gradient(95deg, rgba(239,90,90,0.2), rgba(20,38,68,0.95))'
+              : 'linear-gradient(95deg, rgba(240,194,75,0.2), rgba(20,38,68,0.95))',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
@@ -216,34 +284,77 @@ export function MyTeamPage({
           }}
         >
           <div style={{ fontSize: '0.84rem' }}>
-            <strong style={{ color: 'var(--gold-soft)' }}>{selectedPlayer.name}</strong> ({selectedPlayer.clubCode})
-            <div style={{ color: 'var(--text-muted)', fontSize: '0.73rem' }}>
-              Touchez un autre joueur de même poste pour échanger.
+            <strong style={{ color: selectedIsLocked ? '#FF9A9A' : 'var(--gold-soft)' }}>
+              {selectedIsLocked && '🔒 '}
+              {selectedPlayer.name}
+            </strong>{' '}
+            ({selectedPlayer.clubCode})
+            <div style={{ color: selectedIsLocked ? '#FFD2D2' : 'var(--text-muted)', fontSize: '0.73rem' }}>
+              {selectedIsLocked
+                ? selectedLockInfo?.reasonFr || `${selectedPlayer.clubCode} verrouillé (6h avant le match).`
+                : 'Touchez un autre joueur de même poste pour échanger.'}
             </div>
           </div>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             <button
               className="btn btn-gold"
-              style={{ minHeight: 38, padding: '6px 12px', fontSize: '0.78rem' }}
+              disabled={selectedIsLocked}
+              style={{
+                minHeight: 38,
+                padding: '6px 12px',
+                fontSize: '0.78rem',
+                opacity: selectedIsLocked ? 0.5 : 1,
+              }}
               onClick={() => {
                 onReplacePlayer(selectedPlayer.id);
                 setSelectedId(null);
               }}
             >
-              <ArrowLeftRight size={14} /> Replace Player
+              {selectedIsLocked ? <Lock size={14} /> : <ArrowLeftRight size={14} />}{' '}
+              {selectedIsLocked ? 'Verrouillé' : 'Replace Player'}
             </button>
             {selectedIsStarter && selectedPlayer.id !== team.captainPlayerId && (
               <button
                 className="btn btn-ghost"
-                style={{ minHeight: 38, padding: '6px 12px', fontSize: '0.78rem', borderColor: 'rgba(240,194,75,0.55)', color: 'var(--gold-soft)' }}
+                disabled={selectedIsLocked}
+                style={{
+                  minHeight: 38,
+                  padding: '6px 12px',
+                  fontSize: '0.78rem',
+                  borderColor: 'rgba(240,194,75,0.55)',
+                  color: 'var(--gold-soft)',
+                  opacity: selectedIsLocked ? 0.5 : 1,
+                }}
                 onClick={() => {
                   onSetCaptain(selectedPlayer.id);
                   setSelectedId(null);
                 }}
               >
-                <Crown size={14} /> Capitaine (×2)
+                {selectedIsLocked ? <Lock size={14} /> : <Crown size={14} />} Capitaine (×2)
               </button>
             )}
+            {selectedIsStarter &&
+              selectedPlayer.id !== team.captainPlayerId &&
+              selectedPlayer.id !== team.viceCaptainPlayerId && (
+                <button
+                  className="btn btn-ghost"
+                  disabled={selectedIsLocked}
+                  style={{
+                    minHeight: 38,
+                    padding: '6px 12px',
+                    fontSize: '0.78rem',
+                    borderColor: 'rgba(227,236,247,0.4)',
+                    color: '#E3ECF7',
+                    opacity: selectedIsLocked ? 0.5 : 1,
+                  }}
+                  onClick={() => {
+                    onSetViceCaptain(selectedPlayer.id);
+                    setSelectedId(null);
+                  }}
+                >
+                  {selectedIsLocked ? <Lock size={14} /> : <Star size={14} />} Vice-cap. (V)
+                </button>
+              )}
             <button
               className="btn btn-ghost"
               style={{ minHeight: 38, padding: '6px 12px', fontSize: '0.78rem' }}
@@ -256,7 +367,7 @@ export function MyTeamPage({
       )}
 
       {/* Broadcast Football Pitch with realistic SVG field markings */}
-      <div className="pitch">
+      <div className={`pitch ${displayTeam.formation === '4-2-3-1' ? 'pitch-5rows' : ''}`}>
         <svg className="pitch-svg-lines" viewBox="0 0 400 560" preserveAspectRatio="none" aria-hidden="true">
           {/* Outer touchline */}
           <rect x="14" y="14" width="372" height="532" rx="6" fill="none" stroke="#FFFFFF" strokeWidth="2.5" />
@@ -274,20 +385,50 @@ export function MyTeamPage({
           <path d="M 156 464 A 50 50 0 0 1 244 464" fill="none" stroke="#FFFFFF" strokeWidth="2" />
         </svg>
 
-        {rows.map((row) => (
-          <div className="pitch-row" key={row.label}>
+        {rows.map((row) => {
+          const denseRow = row.list.length >= 5;
+          return (
+          <div className={`pitch-row ${denseRow ? 'pitch-row-dense' : ''}`} key={row.label} data-row={row.label}>
             {row.list.map((p) => {
-              const isCap = p.id === team.captainPlayerId;
-              const isVice = p.id === team.viceCaptainPlayerId;
-              const pts = (p.fantasyPoints ?? 0) * (isCap ? 2 : 1);
+              const isCap = p.id === displayTeam.captainPlayerId;
+              const isVice = p.id === displayTeam.viceCaptainPlayerId;
+              const isLocked = isClubLocked(clubLocks, p.clubCode);
               return (
                 <button
                   key={p.id}
-                  className={`player-node ${selectedId === p.id ? 'selected' : ''}`}
+                  className={`player-node ${denseRow ? 'player-node-dense' : ''} ${selectedId === p.id ? 'selected' : ''}`}
                   onClick={() => handleTapPlayer(p)}
                 >
-                  <div style={{ position: 'relative' }}>
-                    <ClubLogo clubCode={p.clubCode} color={p.clubColor} size={46} alt={p.club} />
+                  <div className="player-jersey-anchor">
+                    <ClubJersey
+                      clubCode={p.clubCode}
+                      color={p.clubColor}
+                      alt={p.club}
+                      variant={denseRow ? 'pitch-dense' : 'pitch'}
+                    />
+                    {isLocked && (
+                      <span
+                        title={`${p.clubCode} verrouillé`}
+                        aria-label={`${p.clubCode} verrouillé`}
+                        style={{
+                          position: 'absolute',
+                          top: 1,
+                          left: 1,
+                          width: 18,
+                          height: 18,
+                          borderRadius: '50%',
+                          background: '#D93E3E',
+                          border: '1.5px solid #0B192E',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          color: '#fff',
+                          zIndex: 3,
+                        }}
+                      >
+                        <Lock size={10} />
+                      </span>
+                    )}
                     {(isCap || isVice) && (
                       <span
                         className="badge-cap"
@@ -303,14 +444,18 @@ export function MyTeamPage({
                   >
                     {p.shortName}
                   </span>
-                  <span className="node-meta">
-                    {pts} pts • {p.priceTnd / 1_000_000}M
+                  <span
+                    className="node-meta"
+                    style={isCap ? undefined : { background: 'rgba(255, 255, 255, 0.94)' }}
+                  >
+                    {p.position}
                   </span>
                 </button>
               );
             })}
           </div>
-        ))}
+          );
+        })}
       </div>
 
       {/* Bench Dugout Deck */}
@@ -320,35 +465,90 @@ export function MyTeamPage({
             BANC DES REMPLAÇANTS ({bench.length})
           </span>
           <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
-            {starterCount} titulaires • {team.formation}
+            {starterCount} titulaires • {displayTeam.formation}
           </span>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
-          {bench.map((p) => (
+          {bench.map((p) => {
+            const isLocked = isClubLocked(clubLocks, p.clubCode);
+            return (
             <button
               key={p.id}
               onClick={() => handleTapPlayer(p)}
-              className="card-elevated"
+              className="card-elevated bench-player-card"
               style={{
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
-                gap: 5,
-                padding: '10px 4px',
+                gap: 0,
+                padding: '10px 4px 8px',
                 cursor: 'pointer',
-                borderColor: selectedId === p.id ? 'var(--gold)' : undefined,
-                borderTop: `2px solid ${POSITION_COLORS[p.position]}`,
+                borderColor: selectedId === p.id ? 'var(--gold)' : isLocked ? 'rgba(239,90,90,0.65)' : undefined,
+                borderTop: `2px solid ${isLocked ? '#EF5A5A' : POSITION_COLORS[p.position]}`,
               }}
             >
-              <ClubLogo clubCode={p.clubCode} color={p.clubColor} size={34} alt={p.club} />
-              <span style={{ fontSize: '0.7rem', fontWeight: 800, textAlign: 'center', lineHeight: 1.15 }}>
+              <div style={{ position: 'relative', display: 'inline-flex' }}>
+                <ClubJersey
+                  clubCode={p.clubCode}
+                  color={p.clubColor}
+                  alt={p.club}
+                  variant="bench"
+                />
+                {isLocked && (
+                  <span
+                    title={`${p.clubCode} verrouillé`}
+                    aria-label={`${p.clubCode} verrouillé`}
+                    style={{
+                      position: 'absolute',
+                      top: 0,
+                      left: -2,
+                      width: 17,
+                      height: 17,
+                      borderRadius: '50%',
+                      background: '#D93E3E',
+                      border: '1.5px solid #0B192E',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      color: '#fff',
+                      zIndex: 3,
+                    }}
+                  >
+                    <Lock size={9} />
+                  </span>
+                )}
+              </div>
+              <span
+                style={{
+                  marginTop: 5,
+                  fontSize: '0.72rem',
+                  fontWeight: 800,
+                  textAlign: 'center',
+                  lineHeight: 1.15,
+                  width: '100%',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                  color: isLocked ? 'var(--text-muted)' : undefined,
+                }}
+              >
                 {p.shortName}
               </span>
-              <span style={{ fontSize: '0.62rem', color: 'var(--gold-soft)', fontWeight: 700 }}>
-                {p.position} • {p.priceTnd / 1_000_000}M
+              <span
+                style={{
+                  marginTop: 3,
+                  fontSize: '0.62rem',
+                  color: POSITION_COLORS[p.position],
+                  fontWeight: 800,
+                  textAlign: 'center',
+                  letterSpacing: '0.03em',
+                }}
+              >
+                {p.position}
               </span>
             </button>
-          ))}
+            );
+          })}
         </div>
       </div>
 

@@ -35,8 +35,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.local.PlayerEntity
 import com.example.data.model.BudgetFormatter
+import com.example.data.model.ClubMatchLockInfo
 import com.example.data.model.Position
 import com.example.ui.theme.BorderSubtle
+import com.example.ui.theme.ErrorRed
 import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.GoldSoft
 import com.example.ui.theme.NavyDeep
@@ -53,11 +55,15 @@ fun PlayerDetailSheet(
     isInSquad: Boolean,
     isStarter: Boolean,
     isCaptain: Boolean,
+    isViceCaptain: Boolean = false,
+    lockInfo: ClubMatchLockInfo? = null,
     onDismiss: () -> Unit,
     onSetCaptain: (() -> Unit)? = null,
+    onSetViceCaptain: (() -> Unit)? = null,
     onStartSwap: (() -> Unit)? = null,
     onTransferPlayer: (() -> Unit)? = null,
 ) {
+    val isClubLocked = lockInfo?.isLocked == true
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val pos = Position.fromName(player.position)
 
@@ -133,6 +139,35 @@ fun PlayerDetailSheet(
                         style = MaterialTheme.typography.labelSmall,
                         color = TextMuted,
                     )
+                }
+            }
+
+            if (isClubLocked) {
+                Surface(
+                    color = ErrorRed.copy(alpha = 0.16f),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, ErrorRed.copy(alpha = 0.65f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("sheet_club_locked_banner"),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    ) {
+                        Icon(
+                            Icons.Rounded.Lock,
+                            contentDescription = "Club verrouillé",
+                            tint = ErrorRed,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = lockInfo?.reasonFr ?: "${player.clubCode} est verrouillé (6h avant le match).",
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = TextWhite,
+                        )
+                    }
                 }
             }
 
@@ -239,9 +274,12 @@ fun PlayerDetailSheet(
                                 onSetCaptain()
                                 onDismiss()
                             },
+                            enabled = !isClubLocked,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = GoldAccent,
                                 contentColor = NavyDeep,
+                                disabledContainerColor = NavyDeep,
+                                disabledContentColor = TextMuted,
                             ),
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
@@ -249,11 +287,44 @@ fun PlayerDetailSheet(
                                 .height(50.dp)
                                 .testTag("sheet_make_captain_button"),
                         ) {
-                            Icon(Icons.Rounded.Star, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(
+                                if (isClubLocked) Icons.Rounded.Lock else Icons.Rounded.Star,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Nommer Capitaine (points x2)",
+                                text = if (isClubLocked) "Capitaine verrouillé" else "Nommer Capitaine (points x2)",
                                 fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+
+                    if (isStarter && !isCaptain && !isViceCaptain && onSetViceCaptain != null) {
+                        OutlinedButton(
+                            onClick = {
+                                onSetViceCaptain()
+                                onDismiss()
+                            },
+                            enabled = !isClubLocked,
+                            border = BorderStroke(1.dp, if (isClubLocked) BorderSubtle else GoldAccent.copy(alpha = 0.6f)),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("sheet_make_vice_captain_button"),
+                        ) {
+                            Icon(
+                                if (isClubLocked) Icons.Rounded.Lock else Icons.Rounded.Star,
+                                contentDescription = null,
+                                tint = if (isClubLocked) TextMuted else GoldSoft,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (isClubLocked) "Vice-capitaine verrouillé" else "Nommer Vice-capitaine (V)",
+                                color = if (isClubLocked) TextMuted else GoldSoft,
+                                fontWeight = FontWeight.SemiBold,
                             )
                         }
                     }
@@ -268,18 +339,24 @@ fun PlayerDetailSheet(
                                     onStartSwap()
                                     onDismiss()
                                 },
-                                border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.6f)),
+                                enabled = !isClubLocked,
+                                border = BorderStroke(1.dp, if (isClubLocked) BorderSubtle else GoldAccent.copy(alpha = 0.6f)),
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp)
                                     .testTag("sheet_swap_button"),
                             ) {
-                                Icon(Icons.Rounded.SwapHoriz, contentDescription = null, tint = GoldAccent, modifier = Modifier.size(18.dp))
+                                Icon(
+                                    if (isClubLocked) Icons.Rounded.Lock else Icons.Rounded.SwapHoriz,
+                                    contentDescription = null,
+                                    tint = if (isClubLocked) TextMuted else GoldAccent,
+                                    modifier = Modifier.size(18.dp),
+                                )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = if (isStarter) "Échanger" else "Titulariser",
-                                    color = GoldAccent,
+                                    text = if (isClubLocked) "Verrouillé" else if (isStarter) "Échanger" else "Titulariser",
+                                    color = if (isClubLocked) TextMuted else GoldAccent,
                                     maxLines = 1,
                                 )
                             }
@@ -291,9 +368,12 @@ fun PlayerDetailSheet(
                                     onTransferPlayer()
                                     onDismiss()
                                 },
+                                enabled = !isClubLocked,
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = RoyalBlue,
                                     contentColor = TextWhite,
+                                    disabledContainerColor = NavyDeep,
+                                    disabledContentColor = TextMuted,
                                 ),
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier
@@ -301,9 +381,13 @@ fun PlayerDetailSheet(
                                     .height(48.dp)
                                     .testTag("sheet_transfer_button"),
                             ) {
-                                Icon(Icons.Rounded.SyncAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(
+                                    if (isClubLocked) Icons.Rounded.Lock else Icons.Rounded.SyncAlt,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Replace Player", maxLines = 1)
+                                Text(if (isClubLocked) "Verrouillé" else "Replace Player", maxLines = 1)
                             }
                         }
                     }

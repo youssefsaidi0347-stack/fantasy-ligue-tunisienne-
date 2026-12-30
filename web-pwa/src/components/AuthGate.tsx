@@ -1,12 +1,18 @@
 import { useState } from 'react';
-import { Cloud, Lock, Smartphone } from 'lucide-react';
+import { Cloud, Download, Lock, Smartphone } from 'lucide-react';
 import { signInWithGoogle } from '../services/firebase';
 
 interface AuthGateProps {
   isCheckingAuth: boolean;
+  showInstallButton?: boolean;
+  onInstallClick?: () => void;
 }
 
-export function AuthGate({ isCheckingAuth }: AuthGateProps) {
+export function AuthGate({
+  isCheckingAuth,
+  showInstallButton = false,
+  onInstallClick,
+}: AuthGateProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const base = import.meta.env.BASE_URL;
@@ -189,6 +195,23 @@ export function AuthGate({ isCheckingAuth }: AuthGateProps) {
             ? 'Connexion en cours…'
             : 'Continuer avec Google'}
         </button>
+
+        {showInstallButton && onInstallClick && (
+          <button
+            className="btn btn-royal"
+            onClick={onInstallClick}
+            style={{
+              width: '100%',
+              minHeight: 46,
+              marginTop: 10,
+              fontWeight: 800,
+              letterSpacing: '0.04em',
+              borderColor: 'rgba(240,194,75,0.45)',
+            }}
+          >
+            <Download size={17} color="var(--gold)" /> INSTALL APP
+          </button>
+        )}
 
         <p style={{ marginTop: 14, fontSize: '0.72rem', color: 'var(--text-muted)', lineHeight: 1.4 }}>
           Vos données locales existantes sont automatiquement migrées sans jamais écraser une

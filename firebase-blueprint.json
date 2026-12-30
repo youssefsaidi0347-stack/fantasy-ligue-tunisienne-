@@ -91,6 +91,45 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "name", "inviteCode", "adminName", "members", "createdAt", "updatedAt"]
+    },
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Public manager profile with Google displayName and optional avatar URL. Never contains email addresses.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "createdAt", "updatedAt"]
+    },
+    "LeaderboardMeta": {
+      "title": "LeaderboardMeta",
+      "description": "Metadata for an official matchweek leaderboard (mw_1..mw_30).",
+      "type": "object",
+      "properties": {
+        "matchweekNumber": { "type": "integer" },
+        "isValidated": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["matchweekNumber", "isValidated", "updatedAt"]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Global leaderboard entry for a user in a specific matchweek. Points are tamper-proof and writable only by verified admin.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "matchweekNumber": { "type": "integer" },
+        "points": { "type": "integer" },
+        "validatedByAdmin": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "matchweekNumber", "points", "validatedByAdmin", "updatedAt"]
     }
   },
   "firestore": {
@@ -109,6 +148,18 @@
     "/users/{userId}/leagues/{leagueId}": {
       "schema": { "$ref": "#/entities/UserPrivateLeague" },
       "description": "Owner-only private leagues synced across devices."
+    },
+    "/public_profiles/{userId}": {
+      "schema": { "$ref": "#/entities/PublicProfile" },
+      "description": "Signed-in readable public profile without email PII."
+    },
+    "/leaderboards/{matchweekId}": {
+      "schema": { "$ref": "#/entities/LeaderboardMeta" },
+      "description": "Matchweek metadata (mw_1..mw_30)."
+    },
+    "/leaderboards/{matchweekId}/entries/{userId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Global leaderboard entry per matchweek with tamper-proof official points."
     }
   }
 }

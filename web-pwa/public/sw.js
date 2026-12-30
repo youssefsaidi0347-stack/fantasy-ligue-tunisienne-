@@ -1,8 +1,7 @@
-const CACHE_NAME = 'fantasy-l1-tn-v6';
+const CACHE_NAME = 'fantasy-l1-tn-v13';
 const BASE = '/fantasy-ligue-tunisienne-/';
 const APP_SHELL = [
   BASE,
-  `${BASE}index.html`,
   `${BASE}manifest.json`,
   `${BASE}favicon.ico`,
   `${BASE}apple-touch-icon.png`,
@@ -35,6 +34,22 @@ const APP_SHELL = [
   `${BASE}logos/ic_club_cshl.png`,
   `${BASE}logos/ic_club_eshs.png`,
   `${BASE}logos/ic_club_psse.png`,
+  `${BASE}jerseys/ic_jersey_est.png`,
+  `${BASE}jerseys/ic_jersey_ca.png`,
+  `${BASE}jerseys/ic_jersey_ess.png`,
+  `${BASE}jerseys/ic_jersey_ob.png`,
+  `${BASE}jerseys/ic_jersey_cab.png`,
+  `${BASE}jerseys/ic_jersey_st.png`,
+  `${BASE}jerseys/ic_jersey_css.png`,
+  `${BASE}jerseys/ic_jersey_jso.png`,
+  `${BASE}jerseys/ic_jersey_usmo.png`,
+  `${BASE}jerseys/ic_jersey_usbg.png`,
+  `${BASE}jerseys/ic_jersey_esz.png`,
+  `${BASE}jerseys/ic_jersey_esm.png`,
+  `${BASE}jerseys/ic_jersey_asm.png`,
+  `${BASE}jerseys/ic_jersey_cshl.png`,
+  `${BASE}jerseys/ic_jersey_eshs.png`,
+  `${BASE}jerseys/ic_jersey_psse.png`,
 ];
 
 self.addEventListener('install', (event) => {
@@ -65,8 +80,12 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
 
-  // Live sports APIs: network-only so live scores are never stale
+  // Never cache Firebase Auth, Firestore, version checks, or live sports APIs
   if (
+    url.hostname.includes('firestore.googleapis.com') ||
+    url.hostname.includes('firebase') ||
+    url.hostname.includes('identitytoolkit.googleapis.com') ||
+    url.hostname.includes('securetoken.googleapis.com') ||
     url.hostname.includes('api-sports.io') ||
     url.hostname.includes('thesportsdb.com')
   ) {
@@ -74,10 +93,10 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Same-origin navigations: network-first with cached app shell fallback
+  // Same-origin navigations (index.html): strict network-first with no-store so stale HTML never bypasses mandatory updates
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request)
+      fetch(new Request(request, { cache: 'no-store' }))
         .then((response) => {
           const clone = response.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(`${BASE}index.html`, clone));
@@ -96,7 +115,27 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Static assets, logos, icons, images, JS/CSS bundles: cache-first with background refresh
+  // JS and CSS bundles: network-first so online users ALWAYS run the latest mandatory update gate
+  if (
+    url.origin === self.location.origin &&
+    (url.pathname.endsWith('.js') || url.pathname.endsWith('.css') || url.pathname.endsWith('.json'))
+  ) {
+    event.respondWith(
+      fetch(new Request(request, { cache: 'no-cache' }))
+        .then((response) => {
+          const contentType = (response.headers.get('content-type') || '').toLowerCase();
+          if (response && response.status === 200 && !contentType.includes('text/html')) {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+          }
+          return response;
+        })
+        .catch(() => caches.match(request))
+    );
+    return;
+  }
+
+  // Static images/logos/icons: cache-first with background refresh
   if (url.origin === self.location.origin) {
     event.respondWith(
       caches.match(request).then((cached) => {

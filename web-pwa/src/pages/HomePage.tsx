@@ -20,7 +20,8 @@ interface HomePageProps {
   remainingBudget: number;
   userTotalPoints: number;
   liveSync: LiveSyncState;
-  canInstall: boolean;
+  isInstalled: boolean;
+  installSubtitle: string;
   musicEnabled: boolean;
   onToggleMusic: () => void;
   onInstall: () => void;
@@ -33,7 +34,8 @@ export function HomePage({
   remainingBudget,
   userTotalPoints,
   liveSync,
-  canInstall,
+  isInstalled,
+  installSubtitle,
   musicEnabled,
   onToggleMusic,
   onInstall,
@@ -130,27 +132,52 @@ export function HomePage({
         </div>
       </section>
 
-      {/* Install PWA Prompt Card */}
-      {canInstall && (
+      {/* Prominent INSTALL APP Banner (hidden when already installed) */}
+      {!isInstalled && (
         <div
           className="card"
           style={{
             borderColor: 'var(--gold)',
-            background: 'linear-gradient(100deg, rgba(240,194,75,0.2) 0%, rgba(28,53,94,0.92) 60%)',
+            background:
+              'linear-gradient(105deg, rgba(240,194,75,0.22) 0%, rgba(28,53,94,0.95) 55%, rgba(16,31,57,0.98) 100%)',
+            boxShadow: 'var(--shadow-gold), var(--shadow-md)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
+            flexWrap: 'wrap',
             gap: 12,
           }}
         >
-          <div style={{ fontSize: '0.84rem' }}>
-            <div style={{ fontWeight: 800, color: 'var(--gold-soft)' }}>Installer sur votre écran d'accueil</div>
-            <div style={{ color: 'var(--text-muted)', fontSize: '0.76rem' }}>
-              Accès instantané en plein écran comme une vraie app.
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0, flex: '1 1 200px' }}>
+            <img
+              src={`${base}icons/icon-192.png`}
+              alt="Fantasy Ligue Tunisienne"
+              style={{
+                width: 44,
+                height: 44,
+                borderRadius: 12,
+                border: '1.5px solid rgba(240,194,75,0.7)',
+                flexShrink: 0,
+              }}
+            />
+            <div style={{ minWidth: 0 }}>
+              <div
+                className="font-display"
+                style={{ fontWeight: 900, fontSize: '1.15rem', letterSpacing: '0.04em', color: 'var(--gold-soft)', lineHeight: 1.05 }}
+              >
+                FANTASY LIGUE TUNISIENNE
+              </div>
+              <div style={{ color: 'var(--text-muted)', fontSize: '0.74rem', marginTop: 2 }}>
+                {installSubtitle}
+              </div>
             </div>
           </div>
-          <button className="btn btn-gold" onClick={onInstall}>
-            <Download size={16} /> Installer
+          <button
+            className="btn btn-gold"
+            onClick={onInstall}
+            style={{ minHeight: 46, padding: '10px 18px', fontWeight: 900, letterSpacing: '0.04em' }}
+          >
+            <Download size={18} /> INSTALL APP
           </button>
         </div>
       )}

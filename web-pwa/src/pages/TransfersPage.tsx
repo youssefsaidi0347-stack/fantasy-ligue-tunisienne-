@@ -14,11 +14,13 @@ import {
 } from '../utils/format';
 import { getOfficialPlayerPrice } from '../data/officialPrices';
 import { ClubLogo } from '../components/ClubLogo';
+import { getClubLockInfo, type ClubMatchLockInfo } from '../utils/clubMatchLocks';
 
 interface TransfersPageProps {
   team: UserTeam;
   clubs: Club[];
   players: Player[];
+  clubLocks: Record<string, ClubMatchLockInfo>;
   remainingBudget: number;
   selectedOutId: string | null;
   onSelectOutId: (playerId: string | null) => void;
@@ -29,6 +31,7 @@ export function TransfersPage({
   team,
   clubs,
   players,
+  clubLocks,
   remainingBudget,
   selectedOutId,
   onSelectOutId,
@@ -203,11 +206,19 @@ export function TransfersPage({
             {squadPlayers.map((p) => {
               const clubCount = clubCounts.get(normalizeClubKey(p.clubCode))?.count ?? 0;
               const isOver = clubCount > MAX_PLAYERS_PER_CLUB;
+              const lockInfo = getClubLockInfo(clubLocks, p.clubCode);
+              const isLocked = Boolean(lockInfo?.isLocked);
               return (
                 <button
                   key={p.id}
                   className="card card-interactive"
                   onClick={() => {
+                    if (isLocked) {
+                      setRuleError(
+                        lockInfo?.reasonFr || `${p.clubCode} est verrouillé (6h avant le match).`
+                      );
+                      return;
+                    }
                     onSelectOutId(p.id);
                     setClubFilter('ALL');
                     setSearch('');
@@ -218,22 +229,28 @@ export function TransfersPage({
                     alignItems: 'center',
                     gap: 11,
                     padding: '12px 12px 12px 14px',
-                    borderLeft: `4px solid ${isOver ? '#EF5A5A' : POSITION_COLORS[p.position]}`,
+                    borderLeft: `4px solid ${isLocked || isOver ? '#EF5A5A' : POSITION_COLORS[p.position]}`,
+                    opacity: isLocked ? 0.72 : 1,
                   }}
                 >
                   <ClubLogo clubCode={p.clubCode} color={p.clubColor} size={40} alt={p.club} />
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontWeight: 800, fontSize: '0.9rem' }}>{p.name}</div>
-                    <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
-                      {POSITION_LABELS[p.position]} • {p.club} ({clubCount}/{MAX_PLAYERS_PER_CLUB})
+                    <div style={{ fontWeight: 800, fontSize: '0.9rem' }}>
+                      {isLocked && '🔒 '}
+                      {p.name}
+                    </div>
+                    <div style={{ fontSize: '0.72rem', color: isLocked ? '#FF9A9A' : 'var(--text-muted)' }}>
+                      {isLocked
+                        ? `Verrouillé${lockInfo?.lockTimeLabel ? ` (${lockInfo.lockTimeLabel})` : ''}`
+                        : `${POSITION_LABELS[p.position]} • ${p.club} (${clubCount}/${MAX_PLAYERS_PER_CLUB})`}
                     </div>
                   </div>
                   <div style={{ textAlign: 'right' }}>
-                    <span className="font-display" style={{ fontWeight: 900, color: 'var(--gold)', fontSize: '1.1rem', display: 'block', lineHeight: 1.05 }}>
+                    <span className="font-display" style={{ fontWeight: 900, color: isLocked ? 'var(--text-muted)' : 'var(--gold)', fontSize: '1.1rem', display: 'block', lineHeight: 1.05 }}>
                       {formatTndShort(getOfficialPlayerPrice(p.id, p.priceTnd))}
                     </span>
-                    <span style={{ fontSize: '0.62rem', color: 'var(--text-subtle)', fontWeight: 700 }}>
-                      Replace Player
+                    <span style={{ fontSize: '0.62rem', color: isLocked ? '#FF9A9A' : 'var(--text-subtle)', fontWeight: 700 }}>
+                      {isLocked ? 'Verrouillé' : 'Replace Player'}
                     </span>
                   </div>
                 </button>
@@ -329,7 +346,10 @@ export function TransfersPage({
               const projectedRemaining = remainingBudget - priceDelta;
               const blockedByBudget = projectedRemaining < 0;
               const blockedByClub = wouldExceedClubLimit(team.members, playersById, p, selectedOut.id);
-              const blocked = blockedByClub || blockedByBudget;
+              const outLock = getClubLockInfo(clubLocks, selectedOut.clubCode);
+              const inLock = getClubLockInfo(clubLocks, p.clubCode);
+              const blockedByMatchLock = Boolean(outLock?.isLocked || inLock?.isLocked);
+              const blocked = blockedByMatchLock || blockedByClub || blockedByBudget;
               const existingCount = clubCounts.get(normalizeClubKey(p.clubCode))?.count ?? 0;
               return (
                 <div
@@ -348,7 +368,22 @@ export function TransfersPage({
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                       <span style={{ fontWeight: 800, fontSize: '0.88rem' }}>{p.name}</span>
-                      {blockedByClub && (
+                      {blockedByMatchLock && (
+                        <span
+                          style={{
+                            fontSize: '0.58rem',
+                            fontWeight: 900,
+                            padding: '1px 6px',
+                            borderRadius: 999,
+                            background: 'rgba(239,90,90,0.22)',
+                            border: '1px solid rgba(239,90,90,0.6)',
+                            color: '#FF9A9A',
+                          }}
+                        >
+                          LOCK
+                        </span>
+                      )}
+                      {!blockedByMatchLock && blockedByClub && (
                         <span
                           style={{
                             fontSize: '0.58rem',
@@ -363,7 +398,7 @@ export function TransfersPage({
                           {existingCount}/{MAX_PLAYERS_PER_CLUB} MAX
                         </span>
                       )}
-                      {!blockedByClub && blockedByBudget && (
+                      {!blockedByMatchLock && !blockedByClub && blockedByBudget && (
                         <span
                           style={{
                             fontSize: '0.58rem',
@@ -380,11 +415,15 @@ export function TransfersPage({
                       )}
                     </div>
                     <div style={{ fontSize: '0.72rem', color: blocked ? '#FF9A9A' : 'var(--text-muted)' }}>
-                      {blockedByClub
-                        ? MAX_CLUB_ERROR_MESSAGE
-                        : blockedByBudget
-                          ? `Budget insuffisant (manque ${formatTndShort(-projectedRemaining)})`
-                          : `${p.club} (${existingCount}/${MAX_PLAYERS_PER_CLUB}) • Reste : ${formatTndShort(projectedRemaining)}`}
+                      {outLock?.isLocked
+                        ? `${selectedOut.clubCode} verrouillé (${outLock.lockTimeLabel || '6h'})`
+                        : inLock?.isLocked
+                          ? `${p.clubCode} verrouillé (${inLock.lockTimeLabel || '6h'})`
+                          : blockedByClub
+                            ? MAX_CLUB_ERROR_MESSAGE
+                            : blockedByBudget
+                              ? `Budget insuffisant (manque ${formatTndShort(-projectedRemaining)})`
+                              : `${p.club} (${existingCount}/${MAX_PLAYERS_PER_CLUB}) • Reste : ${formatTndShort(projectedRemaining)}`}
                     </div>
                   </div>
                   <div style={{ textAlign: 'right' }}>
@@ -397,7 +436,7 @@ export function TransfersPage({
                   </div>
                   <button
                     className={blocked ? 'btn btn-ghost' : 'btn btn-gold'}
-                    disabled={blockedByBudget && !blockedByClub}
+                    disabled={blockedByBudget && !blockedByClub && !blockedByMatchLock}
                     style={{
                       minHeight: 38,
                       padding: '6px 10px',
@@ -406,6 +445,15 @@ export function TransfersPage({
                       color: blocked ? '#FF9A9A' : undefined,
                     }}
                     onClick={() => {
+                      if (blockedByMatchLock) {
+                        const msg =
+                          outLock?.reasonFr ||
+                          inLock?.reasonFr ||
+                          'Ce club est verrouillé (6h avant le match).';
+                        setRuleError(msg);
+                        onExecuteTransfer(selectedOut.id, p.id);
+                        return;
+                      }
                       if (blockedByClub) {
                         setRuleError(MAX_CLUB_ERROR_MESSAGE);
                         onExecuteTransfer(selectedOut.id, p.id);
@@ -425,7 +473,13 @@ export function TransfersPage({
                     }}
                   >
                     {blocked ? <Lock size={14} /> : <ArrowLeftRight size={14} />}
-                    {blockedByClub ? ' Max 3' : blockedByBudget ? ' Budget' : ' Choisir'}
+                    {blockedByMatchLock
+                      ? ' Match'
+                      : blockedByClub
+                        ? ' Max 3'
+                        : blockedByBudget
+                          ? ' Budget'
+                          : ' Choisir'}
                   </button>
                 </div>
               );

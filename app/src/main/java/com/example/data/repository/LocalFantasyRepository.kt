@@ -19,18 +19,40 @@ import com.example.data.local.TeamMemberEntity
 import com.example.data.local.TransferLogEntity
 import com.example.data.local.UserTeamEntity
 import com.example.data.model.BudgetFormatter
+import com.example.data.model.ClubMatchLockEngine
+import com.example.data.model.ClubMatchLockInfo
 import com.example.data.model.Formation
+import com.example.data.model.FormationEngine
+import com.example.data.model.FormationLockResolution
 import com.example.data.model.Position
 import com.example.data.model.PricePolicy
+import com.example.data.model.RemoteClubLockConfig
 import com.example.data.model.SquadRules
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.random.Random
 
 class LocalFantasyRepository(
     private val db: FantasyDatabase,
+    private val nowMillisProvider: () -> Long = { System.currentTimeMillis() },
 ) : FantasyRepository {
+
+    private val remoteLockConfigRef = AtomicReference<RemoteClubLockConfig?>(null)
+
+    override fun updateRemoteClubLockConfig(config: RemoteClubLockConfig?) {
+        remoteLockConfigRef.set(config)
+    }
+
+    private suspend fun currentClubLocks(): Map<String, ClubMatchLockInfo> {
+        val fixtures = matchweekDao.getFixturesOnce()
+        return ClubMatchLockEngine.evaluateAllClubs(
+            fixtures = fixtures,
+            nowMillis = nowMillisProvider(),
+            remoteConfig = remoteLockConfigRef.get(),
+        )
+    }
 
     private val clubDao = db.clubDao()
     private val playerDao = db.playerDao()
@@ -82,6 +104,29 @@ class LocalFantasyRepository(
             }
             if (missingSeedPlayers.isNotEmpty()) {
                 playerDao.insertAll(missingSeedPlayers)
+            }
+            // Apply verified 2026-2027 roster metadata corrections (club/position/status) without altering IDs, prices, or user stats
+            com.example.data.local.Verified2026RosterUpdates.metadataCorrections.values.forEach { corr ->
+                val existing = currentPlayers.firstOrNull { it.id == corr.playerId }
+                if (existing != null && (
+                        existing.club != corr.club ||
+                            existing.clubCode != corr.clubCode ||
+                            existing.clubColorHex != corr.clubColorHex ||
+                            existing.position != corr.position ||
+                            existing.verificationStatus != corr.verificationStatus ||
+                            existing.verificationNote != corr.verificationNote
+                        )
+                ) {
+                    playerDao.updatePlayerRosterMetadata(
+                        playerId = corr.playerId,
+                        club = corr.club,
+                        clubCode = corr.clubCode,
+                        clubColorHex = corr.clubColorHex,
+                        position = corr.position,
+                        verificationStatus = corr.verificationStatus,
+                        verificationNote = corr.verificationNote,
+                    )
+                }
             }
             // Enforce official predefined prices for all catalog players (reverts any locally tampered price)
             currentPlayers.forEach { existing ->
@@ -188,57 +233,86 @@ class LocalFantasyRepository(
         val members = teamDao.getTeamMembersOnce()
         val playersMap = playerDao.getAllPlayersOnce().associateBy { it.id }
 
-        val squadPlayers = members.mapNotNull { playersMap[it.playerId] }
-        if (squadPlayers.size < 15) {
+        val validMembers = members.filter { playersMap[it.playerId] != null }.distinctBy { it.playerId }
+        if (validMembers.size < FormationEngine.REQUIRED_SQUAD_SIZE) {
             return@withContext ActionResult.Error("Votre effectif doit contenir exactement 15 joueurs.")
         }
 
-        val existingStarterIds = members.filter { it.isStarter }.map { it.playerId }.toSet()
+        val clubLocks = currentClubLocks()
+        val hasLockedSquadMember = validMembers.any { m ->
+            val p = playersMap[m.playerId] ?: return@any false
+            ClubMatchLockEngine.isClubLocked(clubLocks, p.clubCode)
+        }
 
-        fun pickByPos(position: Position, needed: Int): Pair<List<PlayerEntity>, List<PlayerEntity>> {
-            val pool = squadPlayers
-                .filter { Position.fromName(it.position) == position }
-                .sortedWith(
-                    compareByDescending<PlayerEntity> { it.id in existingStarterIds }
-                        .thenByDescending { it.fantasyPoints ?: -1 }
-                        .thenBy { it.name }
+        val updatedMembers: List<TeamMemberEntity>
+        val nextCaptainId: String
+        val nextViceCaptainId: String
+
+        if (hasLockedSquadMember) {
+            when (
+                val resolution = ClubMatchLockEngine.resolveFormationWithLocks(
+                    formation = formation,
+                    members = validMembers,
+                    playersById = playersMap,
+                    clubLocks = clubLocks,
                 )
-            return pool.take(needed) to pool.drop(needed)
-        }
-
-        val (gkStart, gkBench) = pickByPos(Position.GK, formation.gk)
-        val (defStart, defBench) = pickByPos(Position.DEF, formation.def)
-        val (midStart, midBench) = pickByPos(Position.MID, formation.mid)
-        val (fwdStart, fwdBench) = pickByPos(Position.FWD, formation.fwd)
-
-        val starters = gkStart + defStart + midStart + fwdStart
-        val bench = gkBench + defBench + midBench + fwdBench
-
-        val updatedMembers = starters.mapIndexed { idx, p ->
-            TeamMemberEntity(playerId = p.id, isStarter = true, slotOrder = idx)
-        } + bench.mapIndexed { idx, p ->
-            TeamMemberEntity(playerId = p.id, isStarter = false, slotOrder = starters.size + idx)
-        }
-
-        teamDao.clearTeamMembers()
-        teamDao.insertTeamMembers(updatedMembers)
-
-        val starterIds = starters.map { it.id }.toSet()
-        val newCaptainId = if (team.captainPlayerId in starterIds) {
-            team.captainPlayerId
+            ) {
+                is FormationLockResolution.Blocked -> {
+                    return@withContext ActionResult.Error(resolution.messageFr)
+                }
+                is FormationLockResolution.Allowed -> {
+                    updatedMembers = resolution.updatedMembers
+                    val starterIds = updatedMembers.filter { it.isStarter }.map { it.playerId }.toSet()
+                    nextCaptainId = if (team.captainPlayerId in starterIds) {
+                        team.captainPlayerId
+                    } else {
+                        starterIds.firstOrNull() ?: team.captainPlayerId
+                    }
+                    nextViceCaptainId = if (team.viceCaptainPlayerId in starterIds && team.viceCaptainPlayerId != nextCaptainId) {
+                        team.viceCaptainPlayerId
+                    } else {
+                        starterIds.firstOrNull { it != nextCaptainId } ?: nextCaptainId
+                    }
+                }
+            }
         } else {
-            starters.firstOrNull()?.id ?: team.captainPlayerId
+            val reconciled = FormationEngine.reconcile(
+                formation = formation,
+                items = validMembers,
+                getId = { it.playerId },
+                getPosition = { Position.fromName(playersMap.getValue(it.playerId).position) },
+                getIsStarter = { it.isStarter },
+                getFantasyPoints = { playersMap.getValue(it.playerId).fantasyPoints },
+                getPriceTnd = { playersMap.getValue(it.playerId).priceTnd },
+                getName = { playersMap.getValue(it.playerId).name },
+                captainId = team.captainPlayerId,
+                viceCaptainId = team.viceCaptainPlayerId,
+            )
+            updatedMembers = reconciled.starters.mapIndexed { idx, m ->
+                TeamMemberEntity(playerId = m.playerId, isStarter = true, slotOrder = idx)
+            } + reconciled.bench.mapIndexed { idx, m ->
+                TeamMemberEntity(playerId = m.playerId, isStarter = false, slotOrder = reconciled.starters.size + idx)
+            }
+            nextCaptainId = reconciled.captainId
+            nextViceCaptainId = reconciled.viceCaptainId
         }
 
-        teamDao.upsertUserTeam(
-            team.copy(
-                formationName = formation.name,
-                captainPlayerId = newCaptainId,
-                updatedAt = System.currentTimeMillis(),
+        val startersCount = updatedMembers.count { it.isStarter }
+        val benchCount = updatedMembers.count { !it.isStarter }
+
+        db.withTransaction {
+            teamDao.insertTeamMembers(updatedMembers)
+            teamDao.upsertUserTeam(
+                team.copy(
+                    formationName = formation.name,
+                    captainPlayerId = nextCaptainId,
+                    viceCaptainPlayerId = nextViceCaptainId,
+                    updatedAt = nowMillisProvider(),
+                )
             )
-        )
+        }
         syncCurrentUserScores()
-        ActionResult.Success("Formation ${formation.displayName} appliquée.")
+        ActionResult.Success("Formation ${formation.displayName} appliquée ($startersCount titulaires, $benchCount remplaçants).")
     }
 
     override suspend fun setCaptain(playerId: String): ActionResult = withContext(Dispatchers.IO) {
@@ -250,14 +324,83 @@ class LocalFantasyRepository(
             return@withContext ActionResult.Error("Seul un joueur titulaire peut être capitaine.")
         }
         val player = playerDao.getPlayerById(playerId)
+            ?: return@withContext ActionResult.Error("Joueur introuvable.")
+        val currentCaptain = playerDao.getPlayerById(team.captainPlayerId)
+        val clubLocks = currentClubLocks()
+
+        val incomingLock = ClubMatchLockEngine.getLockInfo(clubLocks, player.clubCode)
+        if (incomingLock?.isLocked == true) {
+            return@withContext ActionResult.Error(
+                incomingLock.reasonFr ?: ClubMatchLockEngine.buildLockedMessage(player.clubCode, null, null, false)
+            )
+        }
+        if (currentCaptain != null && currentCaptain.id != playerId) {
+            val oldCapLock = ClubMatchLockEngine.getLockInfo(clubLocks, currentCaptain.clubCode)
+            if (oldCapLock?.isLocked == true) {
+                return@withContext ActionResult.Error(
+                    "Impossible de retirer le brassard de ${currentCaptain.shortName} : ${oldCapLock.reasonFr ?: "${currentCaptain.clubCode} est verrouillé."}"
+                )
+            }
+        }
+
+        val newViceId = if (team.viceCaptainPlayerId == playerId) {
+            team.captainPlayerId.takeIf { id ->
+                id != playerId && members.any { it.playerId == id && it.isStarter }
+            } ?: members.firstOrNull { it.isStarter && it.playerId != playerId }?.playerId
+                ?: team.viceCaptainPlayerId
+        } else {
+            team.viceCaptainPlayerId
+        }
         teamDao.upsertUserTeam(
             team.copy(
                 captainPlayerId = playerId,
-                updatedAt = System.currentTimeMillis(),
+                viceCaptainPlayerId = newViceId,
+                updatedAt = nowMillisProvider(),
             )
         )
         syncCurrentUserScores()
-        ActionResult.Success("${player?.name ?: "Joueur"} est maintenant capitaine (points x2).")
+        ActionResult.Success("${player.name} est maintenant capitaine (points x2).")
+    }
+
+    override suspend fun setViceCaptain(playerId: String): ActionResult = withContext(Dispatchers.IO) {
+        val team = teamDao.getUserTeamOnce() ?: return@withContext ActionResult.Error("Équipe introuvable.")
+        val members = teamDao.getTeamMembersOnce()
+        val member = members.firstOrNull { it.playerId == playerId }
+            ?: return@withContext ActionResult.Error("Ce joueur n'est pas dans votre équipe.")
+        if (!member.isStarter) {
+            return@withContext ActionResult.Error("Seul un joueur titulaire peut être vice-capitaine.")
+        }
+        if (playerId == team.captainPlayerId) {
+            return@withContext ActionResult.Error("Ce joueur est déjà capitaine.")
+        }
+        val player = playerDao.getPlayerById(playerId)
+            ?: return@withContext ActionResult.Error("Joueur introuvable.")
+        val currentVice = playerDao.getPlayerById(team.viceCaptainPlayerId)
+        val clubLocks = currentClubLocks()
+
+        val incomingLock = ClubMatchLockEngine.getLockInfo(clubLocks, player.clubCode)
+        if (incomingLock?.isLocked == true) {
+            return@withContext ActionResult.Error(
+                incomingLock.reasonFr ?: ClubMatchLockEngine.buildLockedMessage(player.clubCode, null, null, false)
+            )
+        }
+        if (currentVice != null && currentVice.id != playerId) {
+            val oldViceLock = ClubMatchLockEngine.getLockInfo(clubLocks, currentVice.clubCode)
+            if (oldViceLock?.isLocked == true) {
+                return@withContext ActionResult.Error(
+                    "Impossible de retirer le vice-capitanat de ${currentVice.shortName} : ${oldViceLock.reasonFr ?: "${currentVice.clubCode} est verrouillé."}"
+                )
+            }
+        }
+
+        teamDao.upsertUserTeam(
+            team.copy(
+                viceCaptainPlayerId = playerId,
+                updatedAt = nowMillisProvider(),
+            )
+        )
+        syncCurrentUserScores()
+        ActionResult.Success("${player.name} est maintenant vice-capitaine.")
     }
 
     override suspend fun swapStarterAndBench(playerAId: String, playerBId: String): ActionResult = withContext(Dispatchers.IO) {
@@ -280,16 +423,49 @@ class LocalFantasyRepository(
             return@withContext ActionResult.Error("Pour conserver la formation, échangez deux joueurs du même poste (${Position.fromName(pA.position).labelFr}).")
         }
 
+        val clubLocks = currentClubLocks()
+        val lockA = ClubMatchLockEngine.getLockInfo(clubLocks, pA.clubCode)
+        if (lockA?.isLocked == true) {
+            return@withContext ActionResult.Error(
+                lockA.reasonFr ?: ClubMatchLockEngine.buildLockedMessage(pA.clubCode, null, null, false)
+            )
+        }
+        val lockB = ClubMatchLockEngine.getLockInfo(clubLocks, pB.clubCode)
+        if (lockB?.isLocked == true) {
+            return@withContext ActionResult.Error(
+                lockB.reasonFr ?: ClubMatchLockEngine.buildLockedMessage(pB.clubCode, null, null, false)
+            )
+        }
+
         members[indexA] = mA.copy(isStarter = mB.isStarter, slotOrder = mB.slotOrder)
         members[indexB] = mB.copy(isStarter = mA.isStarter, slotOrder = mA.slotOrder)
-        teamDao.insertTeamMembers(listOf(members[indexA], members[indexB]))
 
         val newCaptainId = when (team.captainPlayerId) {
             playerAId -> if (members[indexA].isStarter) playerAId else playerBId
             playerBId -> if (members[indexB].isStarter) playerBId else playerAId
             else -> team.captainPlayerId
         }
-        teamDao.upsertUserTeam(team.copy(captainPlayerId = newCaptainId, updatedAt = System.currentTimeMillis()))
+        val newViceCaptainId = when (team.viceCaptainPlayerId) {
+            playerAId -> if (members[indexA].isStarter) playerAId else playerBId
+            playerBId -> if (members[indexB].isStarter) playerBId else playerAId
+            else -> team.viceCaptainPlayerId
+        }.let { vice ->
+            if (vice == newCaptainId) {
+                members.firstOrNull { it.isStarter && it.playerId != newCaptainId }?.playerId ?: vice
+            } else {
+                vice
+            }
+        }
+        db.withTransaction {
+            teamDao.insertTeamMembers(listOf(members[indexA], members[indexB]))
+            teamDao.upsertUserTeam(
+                team.copy(
+                    captainPlayerId = newCaptainId,
+                    viceCaptainPlayerId = newViceCaptainId,
+                    updatedAt = System.currentTimeMillis(),
+                )
+            )
+        }
         syncCurrentUserScores()
         ActionResult.Success("Remplacement effectué : ${pA.shortName} ⇄ ${pB.shortName}")
     }
@@ -312,6 +488,20 @@ class LocalFantasyRepository(
 
         if (Position.fromName(outPlayer.position) != Position.fromName(inPlayer.position)) {
             return@withContext ActionResult.Error("Le transfert doit respecter le poste (${Position.fromName(outPlayer.position).labelFr}).")
+        }
+
+        val clubLocks = currentClubLocks()
+        val outLock = ClubMatchLockEngine.getLockInfo(clubLocks, outPlayer.clubCode)
+        if (outLock?.isLocked == true) {
+            return@withContext ActionResult.Error(
+                outLock.reasonFr ?: ClubMatchLockEngine.buildLockedMessage(outPlayer.clubCode, null, null, false)
+            )
+        }
+        val inLock = ClubMatchLockEngine.getLockInfo(clubLocks, inPlayer.clubCode)
+        if (inLock?.isLocked == true) {
+            return@withContext ActionResult.Error(
+                inLock.reasonFr ?: ClubMatchLockEngine.buildLockedMessage(inPlayer.clubCode, null, null, false)
+            )
         }
 
         // Enforce strict max 3 players per real-life club across the entire squad (starters + bench)
@@ -354,6 +544,11 @@ class LocalFantasyRepository(
         }
 
         val newCaptainId = if (team.captainPlayerId == outPlayerId) inPlayerId else team.captainPlayerId
+        val newViceCaptainId = if (team.viceCaptainPlayerId == outPlayerId) {
+            inPlayerId.takeIf { it != newCaptainId } ?: team.viceCaptainPlayerId
+        } else {
+            team.viceCaptainPlayerId
+        }
         val newFreeTransfers = (team.freeTransfersRemaining - 1).coerceAtLeast(0)
         db.withTransaction {
             teamDao.removeTeamMember(outPlayerId)
@@ -378,6 +573,7 @@ class LocalFantasyRepository(
             teamDao.upsertUserTeam(
                 team.copy(
                     captainPlayerId = newCaptainId,
+                    viceCaptainPlayerId = newViceCaptainId,
                     freeTransfersRemaining = newFreeTransfers,
                     updatedAt = System.currentTimeMillis(),
                 )

@@ -350,3 +350,118 @@ fun MandatoryUpdateScreen(
         }
     }
 }
+
+@Composable
+fun VersionCheckGateScreen(
+    errorMessage: String?,
+    isChecking: Boolean,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    BackHandler(enabled = true) { /* block navigation before version verification completes */ }
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(NavyDeep, NavyBackground, RoyalBlue.copy(alpha = 0.85f)),
+                )
+            )
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .testTag("version_check_gate_screen"),
+    ) {
+        Surface(
+            color = NavySurface.copy(alpha = 0.96f),
+            shape = RoundedCornerShape(22.dp),
+            border = BorderStroke(
+                1.5.dp,
+                if (errorMessage != null) ErrorRed.copy(alpha = 0.65f) else GoldAccent.copy(alpha = 0.55f),
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 420.dp)
+                .padding(horizontal = 24.dp),
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier.padding(24.dp),
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = NavySurfaceElevated,
+                    border = BorderStroke(2.dp, GoldAccent),
+                    modifier = Modifier.size(76.dp),
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.img_ligue1_main_logo),
+                        contentDescription = stringResource(R.string.cd_app_logo),
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(12.dp),
+                    )
+                }
+
+                if (errorMessage == null || isChecking) {
+                    CircularProgressIndicator(
+                        color = GoldAccent,
+                        strokeWidth = 3.dp,
+                        modifier = Modifier.size(32.dp),
+                    )
+                    Text(
+                        text = "Vérification de la version officielle…",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = TextWhite,
+                        textAlign = TextAlign.Center,
+                    )
+                    Text(
+                        text = "Fantasy Ligue 1 Tunisienne vérifie si une mise à jour obligatoire est disponible avant la connexion.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextMuted,
+                        textAlign = TextAlign.Center,
+                    )
+                } else {
+                    Text(
+                        text = "VÉRIFICATION IMPOSSIBLE",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                        color = ErrorRed,
+                        textAlign = TextAlign.Center,
+                    )
+                    Text(
+                        text = errorMessage,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextWhite,
+                        textAlign = TextAlign.Center,
+                    )
+                    Button(
+                        onClick = onRetry,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = GoldAccent,
+                            contentColor = NavyDeep,
+                        ),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
+                            .testTag("version_check_retry_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Réessayer",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+

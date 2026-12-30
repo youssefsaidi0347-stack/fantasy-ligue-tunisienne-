@@ -9,15 +9,19 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,8 +46,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material3.Icon
+import com.example.data.model.ClubMatchLockEngine
+import com.example.data.model.ClubMatchLockInfo
 import com.example.data.model.Formation
+import com.example.data.model.FormationEngine
 import com.example.data.model.Position
+import com.example.ui.theme.ErrorRed
 import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.NavyDeep
 import com.example.ui.theme.PitchDark
@@ -58,30 +69,19 @@ fun FootballPitchView(
     starters: List<SquadPlayerUi>,
     swapPendingPlayerId: String?,
     onPlayerClick: (SquadPlayerUi) -> Unit,
+    clubLocks: Map<String, ClubMatchLockInfo> = emptyMap(),
     modifier: Modifier = Modifier,
 ) {
-    val gks = starters.filter { Position.fromName(it.player.position) == Position.GK }
-    val defs = starters.filter { Position.fromName(it.player.position) == Position.DEF }
-    val mids = starters.filter { Position.fromName(it.player.position) == Position.MID }
-    val fwds = starters.filter { Position.fromName(it.player.position) == Position.FWD }
+    val pitchRows: List<List<SquadPlayerUi>> = FormationEngine.buildPitchRows(
+        formation = formation,
+        starters = starters,
+        getPosition = { Position.fromName(it.player.position) },
+        getSlotOrder = { it.slotOrder },
+    )
 
-    val pitchRows: List<List<SquadPlayerUi>> = when (formation) {
-        Formation.F_4231 -> {
-            // Split 5 mids into 3 attacking mids (top) and 2 defensive mids (bottom)
-            listOf(
-                fwds,
-                mids.take(3),
-                mids.drop(3),
-                defs,
-                gks,
-            )
-        }
-        else -> listOf(fwds, mids, defs, gks)
-    }
+    val pitchHeight = if (formation == Formation.F_4231) 600.dp else 520.dp
 
-    val pitchHeight = if (formation == Formation.F_4231) 460.dp else 430.dp
-
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .height(pitchHeight)
@@ -204,25 +204,43 @@ fun FootballPitchView(
             )
         }
 
-        // Player Nodes arranged in tactical rows
+        val isTabletWide = maxWidth >= 600.dp
+        // Player Nodes arranged in tactical rows (zero overlap even on 5-player rows)
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(vertical = 18.dp, horizontal = 6.dp),
+                .padding(top = 34.dp, bottom = 14.dp, start = 4.dp, end = 4.dp),
             verticalArrangement = Arrangement.SpaceEvenly,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            pitchRows.forEach { rowPlayers ->
+            pitchRows.forEachIndexed { rowIndex, rowPlayers ->
+                val isDenseRow = rowPlayers.size >= 5
+                val isCompactPitch = formation == Formation.F_4231
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("pitch_row_${formation.displayName}_$rowIndex"),
+                    horizontalArrangement = if (rowPlayers.size >= 4) {
+                        Arrangement.spacedBy(2.dp)
+                    } else {
+                        Arrangement.SpaceEvenly
+                    },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     rowPlayers.forEach { squadPlayer ->
+                        val nodeModifier = if (rowPlayers.size >= 4) {
+                            Modifier.weight(1f)
+                        } else {
+                            Modifier.widthIn(min = 72.dp, max = if (isTabletWide) 112.dp else 94.dp)
+                        }
                         PitchPlayerNode(
                             squadPlayer = squadPlayer,
                             isSelectedForSwap = squadPlayer.player.id == swapPendingPlayerId,
+                            isClubLocked = ClubMatchLockEngine.isClubLocked(clubLocks, squadPlayer.player.clubCode),
+                            compact = isDenseRow || isCompactPitch,
+                            wideScreen = isTabletWide,
                             onClick = { onPlayerClick(squadPlayer) },
+                            modifier = nodeModifier,
                         )
                     }
                 }
@@ -235,51 +253,98 @@ fun FootballPitchView(
 fun PitchPlayerNode(
     squadPlayer: SquadPlayerUi,
     isSelectedForSwap: Boolean,
+    isClubLocked: Boolean = false,
+    compact: Boolean = false,
+    wideScreen: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scale by animateFloatAsState(
-        targetValue = if (isSelectedForSwap) 1.12f else 1f,
+        targetValue = if (isSelectedForSwap) 1.07f else 1f,
         animationSpec = spring(dampingRatio = 0.6f, stiffness = 400f),
         label = "node_scale",
     )
+    // Mobile: max 64x76dp (compact dense rows: 56x66dp). Tablet/desktop: max 76x90dp.
+    val jerseyMaxW = when {
+        wideScreen -> 76.dp
+        compact -> 56.dp
+        else -> 64.dp
+    }
+    val jerseyMaxH = when {
+        wideScreen -> 90.dp
+        compact -> 66.dp
+        else -> 76.dp
+    }
+    val nameFontSize = if (compact && !wideScreen) 9.sp else 10.sp
+    val posFontSize = if (compact && !wideScreen) 8.sp else 8.5.sp
+    val playerPosition = Position.fromName(squadPlayer.player.position)
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
             .scale(scale)
-            .widthIn(min = 56.dp, max = 76.dp)
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 2.dp, vertical = 2.dp)
             .testTag("pitch_player_${squadPlayer.player.id}"),
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            ClubJerseyBadge(
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .width(jerseyMaxW)
+                .height(jerseyMaxH),
+        ) {
+            ClubKitJerseyImage(
                 clubCode = squadPlayer.player.clubCode,
-                colorHex = squadPlayer.player.clubColorHex,
-                shirtNumber = squadPlayer.player.shirtNumber,
-                size = 38.dp,
+                fallbackColorHex = squadPlayer.player.clubColorHex,
                 highlightGold = squadPlayer.isCaptain || isSelectedForSwap,
+                contentDescription = "Maillot ${squadPlayer.player.club}",
+                modifier = Modifier
+                    .widthIn(max = jerseyMaxW)
+                    .heightIn(max = jerseyMaxH)
+                    .aspectRatio(64f / 76f),
             )
 
-            // Captain badge (C)
-            if (squadPlayer.isCaptain) {
+            // Lock badge on left shoulder when the player's club match is within 6h / live
+            if (isClubLocked) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .offset(x = (-2).dp, y = 2.dp)
+                        .size(18.dp)
+                        .clip(CircleShape)
+                        .background(ErrorRed)
+                        .border(1.5.dp, NavyDeep, CircleShape)
+                        .testTag("pitch_lock_${squadPlayer.player.id}"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Lock,
+                        contentDescription = "${squadPlayer.player.clubCode} verrouillé",
+                        tint = TextWhite,
+                        modifier = Modifier.size(10.dp),
+                    )
+                }
+            }
+
+            // Captain (C) or Vice-Captain (V) badge positioned neatly on right shoulder
+            if (squadPlayer.isCaptain || squadPlayer.isViceCaptain) {
+                val badgeBg = if (squadPlayer.isCaptain) GoldAccent else Color(0xFFDDE7F2)
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .offset(x = 5.dp, y = (-4).dp)
+                        .offset(x = 2.dp, y = 2.dp)
                         .size(18.dp)
                         .clip(CircleShape)
-                        .background(GoldAccent)
+                        .background(badgeBg)
                         .border(1.5.dp, NavyDeep, CircleShape),
                 ) {
                     Text(
-                        text = "C",
+                        text = if (squadPlayer.isCaptain) "C" else "V",
                         color = NavyDeep,
-                        fontSize = 10.sp,
+                        fontSize = 9.sp,
                         fontWeight = FontWeight.Black,
                         maxLines = 1,
                     )
@@ -287,10 +352,11 @@ fun PitchPlayerNode(
             }
         }
 
-        Spacer(modifier = Modifier.height(2.dp))
+        // Exact 5.dp spacing between jersey and player name
+        Spacer(modifier = Modifier.height(5.dp))
 
         Surface(
-            color = if (isSelectedForSwap) GoldAccent else NavyDeep.copy(alpha = 0.88f),
+            color = if (isSelectedForSwap) GoldAccent else NavyDeep.copy(alpha = 0.90f),
             shape = RoundedCornerShape(6.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -299,7 +365,7 @@ fun PitchPlayerNode(
                 color = if (isSelectedForSwap) NavyDeep else TextWhite,
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontWeight = FontWeight.Bold,
-                    fontSize = 10.sp,
+                    fontSize = nameFontSize,
                 ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -308,28 +374,21 @@ fun PitchPlayerNode(
             )
         }
 
-        Spacer(modifier = Modifier.height(1.dp))
+        Spacer(modifier = Modifier.height(2.dp))
 
+        // Player position displayed clearly directly under the player name
         Surface(
-            color = if (squadPlayer.isCaptain) GoldAccent.copy(alpha = 0.92f) else Color.White.copy(alpha = 0.92f),
+            color = if (squadPlayer.isCaptain) GoldAccent.copy(alpha = 0.95f) else Color.White.copy(alpha = 0.94f),
             shape = RoundedCornerShape(4.dp),
         ) {
-            val ptsLabel = squadPlayer.effectiveTotalPoints?.let { pts ->
-                if (squadPlayer.isCaptain) "$pts pts (x2)" else "$pts pts"
-            } ?: if (squadPlayer.isCaptain) {
-                "Cap. (x2)"
-            } else {
-                squadPlayer.player.priceTnd?.let {
-                    com.example.data.model.BudgetFormatter.formatCompactTnd(it).replace(" TND", "")
-                } ?: "À vérif."
-            }
             Text(
-                text = ptsLabel,
+                text = playerPosition.codeFr,
                 color = NavyDeep,
-                fontSize = 9.sp,
+                fontSize = posFontSize,
                 fontWeight = FontWeight.ExtraBold,
                 maxLines = 1,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
             )
         }
     }

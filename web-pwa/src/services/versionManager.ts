@@ -1,4 +1,10 @@
-import { doc, getDoc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore';
+import {
+  doc,
+  getDocFromServer,
+  onSnapshot,
+  serverTimestamp,
+  setDoc,
+} from 'firebase/firestore';
 import { db } from './firebase';
 
 export const APP_VERSION = '1.0.0';
@@ -6,12 +12,11 @@ export const APP_VERSION_CODE = 1;
 export const ADMIN_EMAIL = 'youssefsaidi0347@gmail.com';
 export const GITHUB_REPO = 'youssefsaidi0347-stack/fantasy-ligue-tunisienne-';
 export const OFFICIAL_ANDROID_UPDATE_URL = `https://github.com/${GITHUB_REPO}/releases/latest`;
+const SERVER_CHECK_TIMEOUT_MS = 12_000;
 
 export const DEFAULT_MANDATORY_UPDATE_MESSAGE =
-  'MISE À JOUR OBLIGATOIRE\n' +
-  'Une nouvelle version de Fantasy Ligue Tunisienne est disponible !\n' +
-  'Veuillez mettre à jour votre application pour continuer à jouer.\n' +
-  'TAPEZ ICI POUR METTRE À JOUR';
+  'Une nouvelle version de Fantasy Ligue 1 Tunisienne est disponible.\n\n' +
+  'Veuillez mettre à jour votre application pour continuer à jouer.';
 
 export interface AppVersionConfig {
   latestVersion: string;
@@ -24,13 +29,26 @@ export interface AppVersionConfig {
   message: string;
 }
 
+export type VersionFetchResult =
+  | { ok: true; config: AppVersionConfig | null }
+  | { ok: false; messageFr: string };
+
+export type VersionGateState =
+  | { status: 'checking' }
+  | { status: 'update-required'; config: AppVersionConfig }
+  | { status: 'up-to-date'; config: AppVersionConfig | null }
+  | { status: 'error'; messageFr: string };
+
 export function isAdminEmail(email: string | null | undefined): boolean {
   return (email ?? '').trim().toLowerCase() === ADMIN_EMAIL;
 }
 
 export function isValidOptionalHttpsUrl(url: string): boolean {
   const trimmed = url.trim();
-  return trimmed === '' || (trimmed.startsWith('https://') && !/\s/.test(trimmed) && trimmed.length <= 500);
+  return (
+    trimmed === '' ||
+    (trimmed.startsWith('https://') && !/\s/.test(trimmed) && trimmed.length <= 500)
+  );
 }
 
 export function resolveAndroidUpdateUrl(config: AppVersionConfig | null): string {
@@ -38,6 +56,14 @@ export function resolveAndroidUpdateUrl(config: AppVersionConfig | null): string
   return candidate !== '' && isValidOptionalHttpsUrl(candidate)
     ? candidate
     : OFFICIAL_ANDROID_UPDATE_URL;
+}
+
+/**
+ * Resolves the official update link opened by "TAPEZ ICI POUR METTRE À JOUR".
+ * Always defaults to the official GitHub Releases page when not overridden.
+ */
+export function resolveOfficialUpdateUrl(config: AppVersionConfig | null): string {
+  return resolveAndroidUpdateUrl(config);
 }
 
 /**
@@ -73,6 +99,20 @@ export function isUpdateRequired(
   return false;
 }
 
+export function evaluateVersionGate(
+  fetchResult: VersionFetchResult,
+  currentVersion = APP_VERSION,
+  currentCode = APP_VERSION_CODE
+): VersionGateState {
+  if (!fetchResult.ok) {
+    return { status: 'error', messageFr: fetchResult.messageFr };
+  }
+  if (fetchResult.config && isUpdateRequired(fetchResult.config, currentVersion, currentCode)) {
+    return { status: 'update-required', config: fetchResult.config };
+  }
+  return { status: 'up-to-date', config: fetchResult.config };
+}
+
 function parseVersionDoc(data: Record<string, unknown> | undefined): AppVersionConfig | null {
   if (!data) return null;
   const latestVersion =
@@ -91,7 +131,8 @@ function parseVersionDoc(data: Record<string, unknown> | undefined): AppVersionC
     typeof data.minSupportedVersionCode === 'number' && Number.isFinite(data.minSupportedVersionCode)
       ? Math.max(1, Math.min(1_000_000, Math.round(data.minSupportedVersionCode)))
       : 1;
-  const rawAndroidUrl = typeof data.androidUpdateUrl === 'string' ? data.androidUpdateUrl.trim() : '';
+  const rawAndroidUrl =
+    typeof data.androidUpdateUrl === 'string' ? data.androidUpdateUrl.trim() : '';
   const rawWebUrl = typeof data.webUpdateUrl === 'string' ? data.webUpdateUrl.trim() : '';
   const forceUpdate = Boolean(data.forceUpdate);
   const message =
@@ -116,35 +157,84 @@ function parseVersionDoc(data: Record<string, unknown> | undefined): AppVersionC
 
 const versionDocRef = () => doc(db, 'app_config', 'version');
 
-export function subscribeVersionConfig(callback: (config: AppVersionConfig | null) => void): () => void {
+/**
+ * Real-time listener on /app_config/version so already-open or signed-in tabs lock immediately
+ * when an admin publishes a mandatory update.
+ * Never trusts stale cached data to grant access.
+ */
+export function subscribeVersionConfig(
+  callback: (result: VersionFetchResult) => void
+): () => void {
   try {
     return onSnapshot(
       versionDocRef(),
       (snap) => {
-        if (snap.exists()) {
-          callback(parseVersionDoc(snap.data() as Record<string, unknown>));
-        } else {
-          callback(null);
+        if (!snap.metadata.fromCache) {
+          callback({
+            ok: true,
+            config: snap.exists() ? parseVersionDoc(snap.data() as Record<string, unknown>) : null,
+          });
+        } else if (snap.exists()) {
+          // Emit cached config ONLY if it already forces an update (fail-safe blocking)
+          const cachedCfg = parseVersionDoc(snap.data() as Record<string, unknown>);
+          if (cachedCfg && isUpdateRequired(cachedCfg)) {
+            callback({ ok: true, config: cachedCfg });
+          }
         }
       },
       (err) => {
         console.warn('Version config listener error:', err);
+        callback({
+          ok: false,
+          messageFr:
+            'Impossible de vérifier la version officielle. Vérifiez votre connexion Internet.',
+        });
       }
     );
   } catch (err) {
     console.warn('Failed to subscribe to version config:', err);
+    callback({
+      ok: false,
+      messageFr: 'Impossible de contacter le serveur de mise à jour.',
+    });
     return () => {};
   }
 }
 
-export async function fetchVersionConfigOnce(): Promise<AppVersionConfig | null> {
+/**
+ * Strict server-only version fetch (bypasses browser/IndexedDB cache) with timeout.
+ */
+export async function fetchVersionFromServer(): Promise<VersionFetchResult> {
+  let timeoutId: number | undefined;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timeoutId = window.setTimeout(() => {
+      reject(new Error('timeout'));
+    }, SERVER_CHECK_TIMEOUT_MS);
+  });
+
   try {
-    const snap = await getDoc(versionDocRef());
-    return snap.exists() ? parseVersionDoc(snap.data() as Record<string, unknown>) : null;
+    const snap = await Promise.race([getDocFromServer(versionDocRef()), timeoutPromise]);
+    return {
+      ok: true,
+      config: snap.exists() ? parseVersionDoc(snap.data() as Record<string, unknown>) : null,
+    };
   } catch (err) {
-    console.warn('Version config fetch failed:', err);
-    return null;
+    const isTimeout = err instanceof Error && err.message === 'timeout';
+    console.warn('Server version config check failed:', err);
+    return {
+      ok: false,
+      messageFr: isTimeout
+        ? 'La vérification de version a expiré. Vérifiez votre connexion puis réessayez.'
+        : 'Impossible de vérifier la version officielle. Vérifiez votre connexion Internet.',
+    };
+  } finally {
+    if (timeoutId !== undefined) window.clearTimeout(timeoutId);
   }
+}
+
+export async function fetchVersionConfigOnce(): Promise<AppVersionConfig | null> {
+  const res = await fetchVersionFromServer();
+  return res.ok ? res.config : null;
 }
 
 export async function saveVersionConfigAsAdmin(config: AppVersionConfig): Promise<void> {
@@ -168,7 +258,10 @@ export async function saveVersionConfigAsAdmin(config: AppVersionConfig): Promis
     latestVersion: latestVersion.slice(0, 32),
     minSupportedVersion: minSupportedVersion.slice(0, 32),
     latestVersionCode: Math.max(1, Math.min(1_000_000, Math.round(config.latestVersionCode || 1))),
-    minSupportedVersionCode: Math.max(1, Math.min(1_000_000, Math.round(config.minSupportedVersionCode || 1))),
+    minSupportedVersionCode: Math.max(
+      1,
+      Math.min(1_000_000, Math.round(config.minSupportedVersionCode || 1))
+    ),
     androidUpdateUrl: androidUpdateUrl.slice(0, 500),
     webUpdateUrl: webUpdateUrl.slice(0, 500),
     forceUpdate: Boolean(config.forceUpdate),
@@ -178,44 +271,51 @@ export async function saveVersionConfigAsAdmin(config: AppVersionConfig): Promis
 }
 
 /**
- * Safely updates Web PWA cached files and navigates to the official GitHub Pages URL.
- * NEVER clears localStorage, sessionStorage, or IndexedDB (preserving user data & Firebase Auth).
+ * Safely clears ONLY Service Worker caches (never localStorage, sessionStorage, or IndexedDB),
+ * triggers a SW update check, and finishes quickly so navigation is never stalled.
+ */
+export async function refreshServiceWorkerCachesSafely(): Promise<void> {
+  const task = (async () => {
+    try {
+      if ('serviceWorker' in navigator) {
+        const registrations = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(
+          registrations.map(async (reg) => {
+            if (reg.waiting) reg.waiting.postMessage('SKIP_WAITING');
+            try {
+              await reg.update();
+            } catch {
+              // ignore update errors
+            }
+          })
+        );
+      }
+    } catch {
+      // ignore SW errors
+    }
+
+    try {
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+    } catch {
+      // ignore Cache Storage errors
+    }
+  })();
+
+  await Promise.race([
+    task,
+    new Promise<void>((resolve) => window.setTimeout(resolve, 400)),
+  ]);
+}
+
+/**
+ * Refreshes cached Service Worker assets safely (preserving ALL user data)
+ * and opens the official update URL (GitHub Releases by default).
  */
 export async function performSafePwaUpdate(config: AppVersionConfig): Promise<void> {
-  try {
-    if ('serviceWorker' in navigator) {
-      const registrations = await navigator.serviceWorker.getRegistrations();
-      for (const reg of registrations) {
-        if (reg.waiting) {
-          reg.waiting.postMessage('SKIP_WAITING');
-        }
-        try {
-          await reg.update();
-        } catch {
-          // continue safely
-        }
-      }
-    }
-  } catch {
-    // ignore SW errors
-  }
-
-  try {
-    if ('caches' in window) {
-      const keys = await caches.keys();
-      await Promise.all(keys.map((k) => caches.delete(k)));
-    }
-  } catch {
-    // ignore Cache Storage errors
-  }
-
-  const base = import.meta.env.BASE_URL || '/fantasy-ligue-tunisienne-/';
-  const configuredUrl = config.webUpdateUrl.trim();
-  const targetBase = isValidOptionalHttpsUrl(configuredUrl) && configuredUrl !== ''
-    ? configuredUrl
-    : `${window.location.origin}${base}`;
-
-  const url = new URL(targetBase);
-  url.searchParams.set('v', `${config.latestVersion}-${Date.now()}`);
-  window.location.replace(url.toString());
+  await refreshServiceWorkerCachesSafely();
+  const targetUrl = resolveOfficialUpdateUrl(config);
+  window.location.assign(targetUrl);
 }

@@ -59,7 +59,7 @@ class PlayersDatabaseTest {
     }
 
     @Test
-    fun `database contains 16 official clubs and all 433 players priced within position brackets`() = runTest {
+    fun `database contains 16 official clubs and all 477 verified players priced within position brackets`() = runTest {
         repository.initializeSampleDataIfNeeded()
         val clubs = repository.clubEntities.first()
         val players = repository.players.first()
@@ -68,27 +68,26 @@ class PlayersDatabaseTest {
         val countsByClub = players.groupingBy { it.club }.eachCount()
         assertEquals(16, countsByClub.size)
 
-        // Original 8 clubs (192 players)
-        assertEquals(20, countsByClub["Espérance Sportive de Tunis"])
-        assertEquals(20, countsByClub["Club Africain"])
-        assertEquals(21, countsByClub["Étoile Sportive du Sahel"])
-        assertEquals(17, countsByClub["Olympique Béja"])
-        assertEquals(17, countsByClub["Club Athlétique Bizertin"])
-        assertEquals(29, countsByClub["Stade Tunisien"])
+        // Verified 2026-2027 club counts (433 initial + 44 added = 477; st_mid_03 moved ST -> ESS)
+        assertEquals(28, countsByClub["Espérance Sportive de Tunis"])
+        assertEquals(25, countsByClub["Club Africain"])
+        assertEquals(24, countsByClub["Étoile Sportive du Sahel"])
+        assertEquals(21, countsByClub["Olympique Béja"])
+        assertEquals(25, countsByClub["Club Athlétique Bizertin"])
+        assertEquals(30, countsByClub["Stade Tunisien"])
         assertEquals(31, countsByClub["Club Sportif Sfaxien"])
-        assertEquals(37, countsByClub["Jeunesse Sportive d'El Omrane"])
+        assertEquals(39, countsByClub["Jeunesse Sportive d'El Omrane"])
 
-        // Added 8 clubs (241 players)
         assertEquals(32, countsByClub["US Monastir"])
-        assertEquals(21, countsByClub["US Ben Guerdane"])
-        assertEquals(30, countsByClub["ES Zarzis"])
-        assertEquals(35, countsByClub["ES Métlaoui"])
-        assertEquals(30, countsByClub["AS Marsa"])
-        assertEquals(21, countsByClub["CS Hammam-Lif"])
+        assertEquals(24, countsByClub["US Ben Guerdane"])
+        assertEquals(31, countsByClub["ES Zarzis"])
+        assertEquals(36, countsByClub["ES Métlaoui"])
+        assertEquals(31, countsByClub["AS Marsa"])
+        assertEquals(28, countsByClub["CS Hammam-Lif"])
         assertEquals(36, countsByClub["ES Hammam-Sousse"])
         assertEquals(36, countsByClub["PS Sakiet Eddaïer"])
 
-        assertEquals(433, players.size)
+        assertEquals(477, players.size)
 
         // No duplicate IDs anywhere
         assertEquals(players.size, players.map { it.id }.toSet().size)
@@ -140,29 +139,76 @@ class PlayersDatabaseTest {
         val distinctPrices = players.mapNotNull { it.priceTnd }.toSet()
         assertTrue("Expected differentiated prices, got ${distinctPrices.size}", distinctPrices.size >= 10)
 
-        // Match stats and fantasy points remain uninvented (À vérifier)
+        // Verify key 2026-2027 additions and corrections
+        val ademAlilet = players.first { it.id == "est_def_06" }
+        assertEquals("Adem Alilet", ademAlilet.name)
+        assertEquals("EST", ademAlilet.clubCode)
+        assertEquals(Position.DEF.name, ademAlilet.position)
+        assertEquals("Disponible", ademAlilet.verificationStatus)
+
+        val raedBouchniba = players.first { it.id == "usmo_mid_03" }
+        assertEquals("Raed Bouchniba", raedBouchniba.name)
+        assertEquals("USMo", raedBouchniba.clubCode)
+        assertEquals(Position.DEF.name, raedBouchniba.position)
+        assertEquals("Disponible", raedBouchniba.verificationStatus)
+
+        val zakariaElAyeb = players.first { it.id == "st_mid_03" }
+        assertEquals("Zakaria El Ayeb", zakariaElAyeb.name)
+        assertEquals("ESS", zakariaElAyeb.clubCode)
+        assertEquals(Position.MID.name, zakariaElAyeb.position)
+        assertEquals("À vérifier", zakariaElAyeb.verificationStatus)
+
+        val namoryKeita = players.first { it.id == "est_fwd_09" }
+        assertEquals("Namory Keita", namoryKeita.name)
+        assertEquals("EST", namoryKeita.clubCode)
+        assertEquals("Blessé", namoryKeita.verificationStatus)
+
+        // Match stats and fantasy points remain uninvented; status only uses verified labels
         assertTrue(players.all { it.fantasyPoints == null })
         assertTrue(players.all { it.goals == null })
         assertTrue(players.all { it.assists == null })
-        assertTrue(players.all { it.verificationStatus == "À vérifier" })
+        val allowedStatuses = setOf("Disponible", "Blessé", "Suspendu", "À vérifier")
+        assertTrue(players.all { it.verificationStatus in allowedStatuses })
     }
 
     @Test
-    fun `upgrading from 192 players reverts tampered prices to official prices and appends 241 new players`() = runTest {
+    fun `upgrading from 192 players reverts tampered prices, applies metadata corrections, and reaches 477 players`() = runTest {
         val originalCodes = setOf("EST", "CA", "ESS", "OB", "CAB", "ST", "CSS", "JSO")
-        val initial192 = SampleDataProvider.players.filter { it.clubCode in originalCodes }
-            .map { if (it.id == "est_fwd_04") it.copy(priceTnd = 1_000_000L) else it }
-        assertEquals(192, initial192.size)
-        db.playerDao().insertAll(initial192)
+        val addedIds = com.example.data.local.Verified2026RosterUpdates.addedPlayers.map { a -> a.id }.toSet()
+        val initial192 = SampleDataProvider.players
+            .filter { it.clubCode in originalCodes && it.id !in addedIds && it.id != "st_mid_03" }
+            .map {
+                if (it.id == "est_fwd_04") it.copy(priceTnd = 1_000_000L) else it
+            }
+        // st_mid_03 moved from ST to ESS in the verified 2026-2027 update, so seed its legacy ST row too
+        val legacyZakaria = SampleDataProvider.players.first { it.id == "st_mid_03" }.copy(
+            club = "Stade Tunisien",
+            clubCode = "ST",
+            verificationStatus = "À vérifier",
+        )
+        // Legacy Raed Bouchniba as MID before correction
+        val legacyRaed = SampleDataProvider.players.first { it.id == "usmo_mid_03" }.copy(
+            position = Position.MID.name,
+            verificationStatus = "À vérifier",
+        )
+        val seededLegacy = initial192 + legacyZakaria + legacyRaed
+        assertEquals(193, seededLegacy.size)
+        db.playerDao().insertAll(seededLegacy)
 
         repository.initializeSampleDataIfNeeded()
         val afterUpgrade = repository.players.first()
 
-        assertEquals(433, afterUpgrade.size)
+        assertEquals(477, afterUpgrade.size)
         assertEquals(
             SampleDataProvider.officialPriceFor("est_fwd_04"),
             db.playerDao().getPlayerById("est_fwd_04")!!.priceTnd,
         )
+        val upgradedRaed = db.playerDao().getPlayerById("usmo_mid_03")!!
+        assertEquals(Position.DEF.name, upgradedRaed.position)
+        assertEquals(SampleDataProvider.officialPriceFor("usmo_mid_03"), upgradedRaed.priceTnd)
+        val upgradedZakaria = db.playerDao().getPlayerById("st_mid_03")!!
+        assertEquals("ESS", upgradedZakaria.clubCode)
+        assertEquals(SampleDataProvider.officialPriceFor("st_mid_03"), upgradedZakaria.priceTnd)
         assertEquals(16, repository.clubEntities.first().size)
     }
 
@@ -179,7 +225,7 @@ class PlayersDatabaseTest {
         )
         assertTrue(res is ActionResult.Success)
         val updatedPlayers = repository.players.first()
-        assertEquals(434, updatedPlayers.size)
+        assertEquals(478, updatedPlayers.size)
         val added = updatedPlayers.first { it.name == "Milieu Test CSHL" }
         assertEquals("CSHL", added.clubCode)
         assertEquals(Position.MID.name, added.position)
@@ -224,9 +270,12 @@ class PlayersDatabaseTest {
     @Test
     fun `transfers allow selecting players across all 16 clubs within budget`() = runTest {
         repository.initializeSampleDataIfNeeded()
-        // Swap Zakaria El Ayeb (5M, ST) for Raed Bouchniba (6.5M, USMo) -> valid within 6.5M remaining budget and <= 3 USMo
-        val res = repository.executeTransfer("st_mid_03", "usmo_mid_03")
-        assertTrue("Expected transfer to US Monastir player to succeed", res is ActionResult.Success)
+        // Swap Zakaria El Ayeb (5M, MID, ESS) for Malek Mehri (6.0M, MID, USMo) -> valid within 6.5M remaining budget and <= 3 USMo
+        val res = repository.executeTransfer("st_mid_03", "usmo_mid_04")
+        assertTrue("Expected transfer to US Monastir midfielder to succeed: $res", res is ActionResult.Success)
+        // Swap Nassim Hosni (3.0M, DEF, OB) for Raed Bouchniba (6.5M, corrected DEF, USMo) -> valid within remaining 5.5M and <= 3 USMo
+        val defRes = repository.executeTransfer("ob_def_01", "usmo_mid_03")
+        assertTrue("Expected transfer to Raed Bouchniba (DEF, USMo) to succeed: $defRes", defRes is ActionResult.Success)
     }
 
     @Test
@@ -294,21 +343,21 @@ class PlayersDatabaseTest {
         val wrongPos = repository.executeTransfer("st_mid_03", nonOwnedFwd.id)
         assertTrue("Mismatched position should be rejected", wrongPos is ActionResult.Error)
 
-        // Valid replacement: swap starter captain/non-captain mid for affordable same-position player
+        // Valid replacement: swap starter non-captain mid for affordable same-position player
         val outMember = initialMembers.first { it.playerId == "st_mid_03" }
         val outPrice = SampleDataProvider.officialPriceFor("st_mid_03")!!
-        val validRes = repository.executeTransfer("st_mid_03", "usmo_mid_03")
+        val validRes = repository.executeTransfer("st_mid_03", "usmo_mid_04")
         assertTrue("Valid same-position transfer should succeed: $validRes", validRes is ActionResult.Success)
 
         val updatedMembers = db.teamDao().getTeamMembersOnce()
         assertEquals(15, updatedMembers.size)
         assertEquals(15, updatedMembers.map { it.playerId }.toSet().size)
         assertTrue("Old player must be removed", updatedMembers.none { it.playerId == "st_mid_03" })
-        val addedMember = updatedMembers.first { it.playerId == "usmo_mid_03" }
+        val addedMember = updatedMembers.first { it.playerId == "usmo_mid_04" }
         assertEquals(outMember.isStarter, addedMember.isStarter)
         assertEquals(outMember.slotOrder, addedMember.slotOrder)
 
-        val inPrice = SampleDataProvider.officialPriceFor("usmo_mid_03")!!
+        val inPrice = SampleDataProvider.officialPriceFor("usmo_mid_04")!!
         val newSpent = updatedMembers.sumOf { SampleDataProvider.officialPriceFor(it.playerId) ?: 0L }
         assertEquals(93_500_000L - outPrice + inPrice, newSpent)
         assertTrue(newSpent <= initialTeam.budgetTotalTnd)
@@ -365,7 +414,7 @@ class PlayersDatabaseTest {
     }
 
     @Test
-    fun `players screen shows CS Hammam-Lif roster warning note and players`() {
+    fun `players screen shows CS Hammam-Lif verified 28-player count and completed midfielders`() {
         val cshlPlayers = SampleDataProvider.players.filter { it.clubCode == "CSHL" }
         val state = FantasyUiState(
             isLoading = false,
@@ -394,9 +443,12 @@ class PlayersDatabaseTest {
 
         composeTestRule.onNodeWithTag("players_list")
             .performScrollToNode(hasTestTag("club_header_CSHL"))
-        composeTestRule.onNodeWithText("21 joueurs • effectif milieu à compléter (À vérifier)").assertIsDisplayed()
+        composeTestRule.onNodeWithText("28 j.").assertIsDisplayed()
         composeTestRule.onNodeWithTag("players_list")
             .performScrollToNode(hasTestTag("player_card_cshl_gk_01"))
         composeTestRule.onNodeWithText("Moez Ben Cherifia").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("players_list")
+            .performScrollToNode(hasTestTag("player_card_cshl_mid_02"))
+        composeTestRule.onNodeWithText("Habib Gherairi").assertIsDisplayed()
     }
 }

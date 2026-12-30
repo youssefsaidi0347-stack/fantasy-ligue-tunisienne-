@@ -1,9 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { DownloadCloud, RefreshCw, ShieldCheck } from 'lucide-react';
 import {
   APP_VERSION,
   APP_VERSION_CODE,
+  DEFAULT_MANDATORY_UPDATE_MESSAGE,
   performSafePwaUpdate,
+  refreshServiceWorkerCachesSafely,
+  resolveOfficialUpdateUrl,
   type AppVersionConfig,
 } from '../services/versionManager';
 
@@ -20,6 +23,12 @@ export function MandatoryUpdateScreen({
 }: MandatoryUpdateScreenProps) {
   const [updating, setUpdating] = useState(false);
   const base = import.meta.env.BASE_URL;
+  const targetUrl = resolveOfficialUpdateUrl(config);
+
+  // Proactively refresh stale Service Worker caches in background (NEVER clears user data)
+  useEffect(() => {
+    void refreshServiceWorkerCachesSafely();
+  }, []);
 
   const handleUpdate = async () => {
     if (updating) return;
@@ -27,9 +36,12 @@ export function MandatoryUpdateScreen({
     try {
       await performSafePwaUpdate(config);
     } catch {
+      window.location.assign(targetUrl);
       setUpdating(false);
     }
   };
+
+  const displayMessage = (config.message || '').trim() || DEFAULT_MANDATORY_UPDATE_MESSAGE;
 
   return (
     <div
@@ -75,30 +87,31 @@ export function MandatoryUpdateScreen({
         >
           <img
             src={`${base}logos/ligue1_logo.png`}
-            alt="Fantasy Ligue Tunisienne"
+            alt="Fantasy Ligue 1 Tunisienne"
             style={{ width: '100%', height: '100%', objectFit: 'contain' }}
           />
         </div>
 
-        <div
+        <h1
           style={{
             display: 'inline-flex',
             alignItems: 'center',
             gap: 6,
-            padding: '6px 14px',
+            padding: '7px 14px',
             borderRadius: 999,
             background: 'rgba(240,194,75,0.16)',
             border: '1px solid rgba(240,194,75,0.55)',
             color: 'var(--gold)',
-            fontSize: '0.74rem',
-            fontWeight: 800,
+            fontSize: '0.8rem',
+            fontWeight: 900,
             letterSpacing: '0.04em',
             marginBottom: 14,
+            marginTop: 0,
           }}
         >
-          <DownloadCloud size={15} />
+          <DownloadCloud size={16} />
           MISE À JOUR OBLIGATOIRE
-        </div>
+        </h1>
 
         <p
           style={{
@@ -110,7 +123,7 @@ export function MandatoryUpdateScreen({
             marginBottom: 18,
           }}
         >
-          {config.message}
+          {displayMessage}
         </p>
 
         <div
@@ -155,16 +168,19 @@ export function MandatoryUpdateScreen({
           }}
         >
           <DownloadCloud size={20} />
-          {updating ? 'MISE À JOUR EN COURS…' : 'TAPEZ ICI POUR METTRE À JOUR'}
+          {updating ? 'OUVERTURE DE LA MISE À JOUR…' : 'TAPEZ ICI POUR METTRE À JOUR'}
         </button>
 
         <button
           className="btn btn-ghost"
-          onClick={onRecheck}
+          onClick={() => {
+            void refreshServiceWorkerCachesSafely();
+            onRecheck();
+          }}
           disabled={isChecking || updating}
           style={{
             width: '100%',
-            minHeight: 46,
+            minHeight: 48,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -189,10 +205,123 @@ export function MandatoryUpdateScreen({
         >
           <ShieldCheck size={16} color="var(--success)" style={{ flexShrink: 0 }} />
           <span>
-            Votre compte, votre équipe, votre budget, vos points et vos transferts sont conservés
-            en toute sécurité.
+            Votre compte Google, votre équipe, votre budget, vos points et vos transferts sont
+            conservés en toute sécurité.
           </span>
         </div>
+      </div>
+    </div>
+  );
+}
+
+interface VersionCheckGateScreenProps {
+  errorMessage: string | null;
+  isChecking: boolean;
+  onRetry: () => void;
+}
+
+export function VersionCheckGateScreen({
+  errorMessage,
+  isChecking,
+  onRetry,
+}: VersionCheckGateScreenProps) {
+  const base = import.meta.env.BASE_URL;
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      aria-label="Vérification de version"
+      style={{
+        minHeight: '100dvh',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: '24px 16px',
+        background:
+          'radial-gradient(circle at top, rgba(240,194,75,0.14), transparent 45%), linear-gradient(180deg, #0d1a31 0%, #172b4d 55%, #1d355b 100%)',
+      }}
+    >
+      <div
+        className="card"
+        style={{
+          width: '100%',
+          maxWidth: 420,
+          padding: 28,
+          borderRadius: 24,
+          border: `1.5px solid ${errorMessage ? 'rgba(239,90,90,0.65)' : 'rgba(240,194,75,0.55)'}`,
+          background: 'rgba(16, 31, 57, 0.96)',
+          boxShadow: '0 24px 60px rgba(0, 0, 0, 0.5)',
+          textAlign: 'center',
+        }}
+      >
+        <div
+          style={{
+            width: 76,
+            height: 76,
+            margin: '0 auto 16px',
+            borderRadius: '50%',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            background: 'rgba(25, 48, 86, 0.9)',
+            border: '2px solid var(--gold)',
+            padding: 12,
+          }}
+        >
+          <img
+            src={`${base}logos/ligue1_logo.png`}
+            alt="Fantasy Ligue 1 Tunisienne"
+            style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+          />
+        </div>
+
+        {errorMessage && !isChecking ? (
+          <>
+            <h1 style={{ fontSize: '1.1rem', fontWeight: 900, color: '#ff8a8e', margin: '0 0 10px' }}>
+              VÉRIFICATION IMPOSSIBLE
+            </h1>
+            <p style={{ color: 'var(--text-white)', fontSize: '0.9rem', lineHeight: 1.5, marginBottom: 18 }}>
+              {errorMessage}
+            </p>
+            <button
+              className="btn btn-gold"
+              onClick={onRetry}
+              style={{
+                width: '100%',
+                minHeight: 50,
+                fontWeight: 900,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 8,
+              }}
+            >
+              <RefreshCw size={18} />
+              Réessayer
+            </button>
+          </>
+        ) : (
+          <>
+            <div
+              style={{
+                width: 34,
+                height: 34,
+                margin: '0 auto 14px',
+                borderRadius: '50%',
+                border: '3px solid rgba(240,194,75,0.25)',
+                borderTopColor: 'var(--gold)',
+                animation: 'spin 0.85s linear infinite',
+              }}
+            />
+            <div style={{ fontWeight: 800, color: 'var(--text-white)', fontSize: '0.95rem', marginBottom: 6 }}>
+              Vérification de la version officielle…
+            </div>
+            <div style={{ color: 'var(--text-muted)', fontSize: '0.8rem', lineHeight: 1.45 }}>
+              Fantasy Ligue 1 Tunisienne vérifie si une mise à jour obligatoire est disponible avant la
+              connexion.
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

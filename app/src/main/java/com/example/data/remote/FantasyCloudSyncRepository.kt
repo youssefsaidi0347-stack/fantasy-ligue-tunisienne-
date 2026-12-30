@@ -13,13 +13,19 @@ import com.example.data.local.TeamMemberEntity
 import com.example.data.local.TransferLogEntity
 import com.example.data.local.UserTeamEntity
 import com.example.data.model.BudgetFormatter
+import com.example.data.model.ClubMatchLockEngine
 import com.example.data.model.Formation
+import com.example.data.model.RemoteClubLockConfig
 import com.example.data.model.SquadRules
+import com.example.leaderboard.GlobalLeaderboardRepository
+import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.IgnoreExtraProperties
+import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -73,6 +79,50 @@ class FantasyCloudSyncRepository(
     private fun teamDoc(uid: String) = userDoc(uid).collection("fantasy").document("team")
     private fun transfersCol(uid: String) = userDoc(uid).collection("transfers")
     private fun leaguesCol(uid: String) = userDoc(uid).collection("leagues")
+    private fun clubLocksDoc() = firestore.collection("app_config").document("club_locks")
+
+    private fun parseClubLockConfig(snapshot: DocumentSnapshot?): RemoteClubLockConfig? {
+        if (snapshot == null || !snapshot.exists()) return null
+        val data = snapshot.data ?: return null
+        val locksOut = LinkedHashMap<String, Long>()
+        val kickoffsOut = LinkedHashMap<String, Long>()
+        @Suppress("UNCHECKED_CAST")
+        (data["locks"] as? Map<String, Any?>)?.forEach { (k, v) ->
+            val ms = (v as? Timestamp)?.toDate()?.time ?: (v as? Number)?.toLong()
+            if (ms != null) locksOut[ClubMatchLockEngine.normalizeClubCode(k)] = ms
+        }
+        @Suppress("UNCHECKED_CAST")
+        (data["kickoffs"] as? Map<String, Any?>)?.forEach { (k, v) ->
+            val ms = (v as? Timestamp)?.toDate()?.time ?: (v as? Number)?.toLong()
+            if (ms != null) kickoffsOut[ClubMatchLockEngine.normalizeClubCode(k)] = ms
+        }
+        val updatedAtMs = (data["updatedAt"] as? Timestamp)?.toDate()?.time ?: 0L
+        return RemoteClubLockConfig(
+            lockAtMillisByClub = locksOut,
+            kickoffAtMillisByClub = kickoffsOut,
+            updatedAtMillis = updatedAtMs,
+        )
+    }
+
+    fun observeRemoteClubLocks(onUpdate: (RemoteClubLockConfig?) -> Unit): ListenerRegistration =
+        clubLocksDoc().addSnapshotListener { snapshot, error ->
+            if (error != null) {
+                Log.w(TAG, "Unable to observe app_config/club_locks: ${error.message}")
+                return@addSnapshotListener
+            }
+            onUpdate(parseClubLockConfig(snapshot))
+        }
+
+    suspend fun fetchRemoteClubLocks(): RemoteClubLockConfig? = withContext(Dispatchers.IO) {
+        try {
+            parseClubLockConfig(clubLocksDoc().get().await())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Unable to fetch app_config/club_locks: ${e.message}")
+            null
+        }
+    }
 
     private fun sanitizeId(raw: String, fallback: String): String {
         val cleaned = raw.replace(Regex("[^a-zA-Z0-9_\\-]"), "_").take(120)
@@ -93,6 +143,9 @@ class FantasyCloudSyncRepository(
 
         try {
             upsertUserProfile(user)
+            val leaderboardRepo = GlobalLeaderboardRepository(firestore)
+            leaderboardRepo.syncPublicProfile(user)
+            leaderboardRepo.ensureLeaderboardRegistration(user, 1)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -361,6 +414,11 @@ class FantasyCloudSyncRepository(
             val formationStr = Formation.fromName(teamToUpload.formationName).displayName
             val safeBudget = teamToUpload.budgetTotalTnd.coerceIn(1_000_000L, 200_000_000L)
 
+            val viceId = teamToUpload.viceCaptainPlayerId.takeIf { it.isNotBlank() }?.take(128)
+            val membersByClub = ClubMatchLockEngine.buildMembersByClub(membersToUpload.take(15), allPlayersById)
+            val captainClubCode = allPlayersById[captainId]?.clubCode?.let(ClubMatchLockEngine::normalizeClubCode)
+            val viceClubCode = viceId?.let { allPlayersById[it]?.clubCode }?.let(ClubMatchLockEngine::normalizeClubCode)
+
             val payload = buildMap<String, Any?> {
                 put("userId", uid)
                 put("teamName", safeTeamName)
@@ -369,7 +427,9 @@ class FantasyCloudSyncRepository(
                 put("budgetTotalTnd", safeBudget)
                 put("freeTransfersRemaining", teamToUpload.freeTransfersRemaining.coerceIn(0, 30))
                 put("captainPlayerId", captainId.take(128))
-                put("viceCaptainPlayerId", teamToUpload.viceCaptainPlayerId.takeIf { it.isNotBlank() }?.take(128))
+                put("captainClubCode", captainClubCode)
+                put("viceCaptainPlayerId", viceId)
+                put("viceCaptainClubCode", viceClubCode)
                 put("weeklyPoints", weeklyPoints.coerceIn(0, 5000))
                 put("totalPoints", totalPoints.coerceIn(0, 50000))
                 put("members", membersToUpload.take(15).map { member ->
@@ -379,6 +439,7 @@ class FantasyCloudSyncRepository(
                         "slotOrder" to member.slotOrder,
                     )
                 })
+                put("membersByClub", membersByClub)
                 put("migratedFromLocal", hasLocalSquad)
                 put("schemaVersion", SCHEMA_VERSION)
                 put("createdAt", FieldValue.serverTimestamp())
@@ -438,6 +499,11 @@ class FantasyCloudSyncRepository(
                     "slotOrder" to m.slotOrder,
                 )
             }
+            val viceId = team.viceCaptainPlayerId.takeIf { it.isNotBlank() }?.take(128)
+            val membersByClub = ClubMatchLockEngine.buildMembersByClub(members.take(15), allPlayersById)
+            val captainClubCode = allPlayersById[captainId]?.clubCode?.let(ClubMatchLockEngine::normalizeClubCode)
+            val viceClubCode = viceId?.let { allPlayersById[it]?.clubCode }?.let(ClubMatchLockEngine::normalizeClubCode)
+
             if (existing.exists()) {
                 val updates = buildMap<String, Any?> {
                     put("teamName", safeTeamName)
@@ -445,10 +511,13 @@ class FantasyCloudSyncRepository(
                     put("formation", formationStr)
                     put("freeTransfersRemaining", team.freeTransfersRemaining.coerceIn(0, 30))
                     put("captainPlayerId", captainId.take(128))
-                    put("viceCaptainPlayerId", team.viceCaptainPlayerId.takeIf { it.isNotBlank() }?.take(128))
+                    put("captainClubCode", captainClubCode)
+                    put("viceCaptainPlayerId", viceId)
+                    put("viceCaptainClubCode", viceClubCode)
                     put("weeklyPoints", weeklyPoints.coerceIn(0, 5000))
                     put("totalPoints", totalPoints.coerceIn(0, 50000))
                     put("members", memberMaps)
+                    put("membersByClub", membersByClub)
                     put("schemaVersion", SCHEMA_VERSION)
                     put("updatedAt", FieldValue.serverTimestamp())
                 }.filterValues { it != null }
@@ -462,10 +531,13 @@ class FantasyCloudSyncRepository(
                     put("budgetTotalTnd", team.budgetTotalTnd.coerceIn(1_000_000L, 200_000_000L))
                     put("freeTransfersRemaining", team.freeTransfersRemaining.coerceIn(0, 30))
                     put("captainPlayerId", captainId.take(128))
-                    put("viceCaptainPlayerId", team.viceCaptainPlayerId.takeIf { it.isNotBlank() }?.take(128))
+                    put("captainClubCode", captainClubCode)
+                    put("viceCaptainPlayerId", viceId)
+                    put("viceCaptainClubCode", viceClubCode)
                     put("weeklyPoints", weeklyPoints.coerceIn(0, 5000))
                     put("totalPoints", totalPoints.coerceIn(0, 50000))
                     put("members", memberMaps)
+                    put("membersByClub", membersByClub)
                     put("migratedFromLocal", false)
                     put("schemaVersion", SCHEMA_VERSION)
                     put("createdAt", FieldValue.serverTimestamp())
@@ -478,7 +550,12 @@ class FantasyCloudSyncRepository(
             throw e
         } catch (e: Exception) {
             logFirestoreError(e, OperationType.UPDATE, teamPath)
-            Result.failure(e)
+            val err = if (e is FirebaseFirestoreException && e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
+                IllegalStateException("Action bloquée par le serveur : le match d'un club modifié est verrouillé.")
+            } else {
+                e
+            }
+            Result.failure(err)
         }
     }
 
@@ -492,12 +569,17 @@ class FantasyCloudSyncRepository(
                 val existing = ref.get().await()
                 if (existing.exists()) return@withContext Result.success(Unit)
 
+                val outClub = playerDao.getPlayerById(log.outPlayerId)?.clubCode?.let(ClubMatchLockEngine::normalizeClubCode)
+                val inClub = playerDao.getPlayerById(log.inPlayerId)?.clubCode?.let(ClubMatchLockEngine::normalizeClubCode)
+
                 val data = buildMap<String, Any?> {
                     put("userId", userId)
                     put("outPlayerId", log.outPlayerId.take(128))
                     put("outPlayerName", log.outPlayerName.trim().take(100).ifBlank { "Joueur" })
+                    put("outClubCode", outClub)
                     put("inPlayerId", log.inPlayerId.take(128))
                     put("inPlayerName", log.inPlayerName.trim().take(100).ifBlank { "Joueur" })
+                    put("inClubCode", inClub)
                     put("priceDeltaTnd", log.priceDeltaTnd)
                     put("matchweekNumber", log.matchweekNumber.coerceIn(1, 38))
                     put("timestampMillis", log.timestamp.coerceAtLeast(0L))

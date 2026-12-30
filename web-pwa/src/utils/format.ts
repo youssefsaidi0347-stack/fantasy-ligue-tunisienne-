@@ -54,8 +54,9 @@ export function wouldExceedClubLimit(
 export const FORMATION_COUNTS: Record<Formation, Record<Position, number>> = {
   '4-3-3': { GK: 1, DEF: 4, MID: 3, FWD: 3 },
   '4-4-2': { GK: 1, DEF: 4, MID: 4, FWD: 2 },
-  '3-4-3': { GK: 1, DEF: 3, MID: 4, FWD: 3 },
   '3-5-2': { GK: 1, DEF: 3, MID: 5, FWD: 2 },
+  '4-2-3-1': { GK: 1, DEF: 4, MID: 5, FWD: 1 },
+  '3-4-3': { GK: 1, DEF: 3, MID: 4, FWD: 3 },
 };
 
 export const POSITION_LABELS: Record<Position, string> = {

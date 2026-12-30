@@ -3,6 +3,9 @@ package com.example
 import com.example.update.AppVersionConfig
 import com.example.update.AppVersionManager
 import com.example.update.DEFAULT_MANDATORY_UPDATE_MESSAGE
+import com.example.update.OFFICIAL_ANDROID_UPDATE_URL
+import com.example.update.VersionFetchResult
+import com.example.update.VersionGateState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -46,6 +49,54 @@ class AppVersionManagerTest {
     }
 
     @Test
+    fun evaluateGateCoversAllSixUpdateScenarios() {
+        val requiredConfig = AppVersionConfig(
+            latestVersion = "2.0.0",
+            minSupportedVersion = "2.0.0",
+            latestVersionCode = 2,
+            minSupportedVersionCode = 2,
+            androidUpdateUrl = OFFICIAL_ANDROID_UPDATE_URL,
+            forceUpdate = true,
+        )
+
+        // Scenario 1/2/3/4: Outdated client (old signed-in, old signed-out, new install on old APK) -> BLOCKED
+        val outdatedGate = AppVersionManager.evaluateGate(
+            fetchResult = VersionFetchResult.Loaded(requiredConfig),
+            currentVersionName = "1.0.0",
+            currentVersionCode = 1,
+        )
+        assertTrue(outdatedGate is VersionGateState.UpdateRequired)
+        assertEquals(
+            OFFICIAL_ANDROID_UPDATE_URL,
+            AppVersionManager.resolveAndroidUpdateUrl((outdatedGate as VersionGateState.UpdateRequired).config),
+        )
+
+        // Network/Firebase failure -> BLOCKED with retry (never silently bypasses!)
+        val errorGate = AppVersionManager.evaluateGate(
+            fetchResult = VersionFetchResult.Failed("Erreur réseau"),
+            currentVersionName = "1.0.0",
+            currentVersionCode = 1,
+        )
+        assertTrue(errorGate is VersionGateState.VerificationError)
+
+        // Scenario 6: Up-to-date client -> ALLOWED
+        val upToDateGate = AppVersionManager.evaluateGate(
+            fetchResult = VersionFetchResult.Loaded(requiredConfig),
+            currentVersionName = "2.0.0",
+            currentVersionCode = 2,
+        )
+        assertTrue(upToDateGate is VersionGateState.UpToDate)
+
+        // No remote config doc -> ALLOWED
+        val noConfigGate = AppVersionManager.evaluateGate(
+            fetchResult = VersionFetchResult.Loaded(null),
+            currentVersionName = "1.0.0",
+            currentVersionCode = 1,
+        )
+        assertTrue(noConfigGate is VersionGateState.UpToDate)
+    }
+
+    @Test
     fun urlValidationAndAdminCheckWorkStrictly() {
         assertTrue(AppVersionManager.isValidOptionalHttpsUrl(""))
         assertTrue(AppVersionManager.isValidOptionalHttpsUrl("https://example.github.io/fantasy-ligue-tunisienne-/"))
@@ -60,16 +111,14 @@ class AppVersionManagerTest {
 
     @Test
     fun mandatoryUpdateMessageContainsRequiredFrenchCopy() {
-        assertTrue(DEFAULT_MANDATORY_UPDATE_MESSAGE.contains("MISE À JOUR OBLIGATOIRE"))
-        assertTrue(DEFAULT_MANDATORY_UPDATE_MESSAGE.contains("Une nouvelle version de Fantasy Ligue Tunisienne est disponible !"))
+        assertTrue(DEFAULT_MANDATORY_UPDATE_MESSAGE.contains("Une nouvelle version de Fantasy Ligue 1 Tunisienne est disponible."))
         assertTrue(DEFAULT_MANDATORY_UPDATE_MESSAGE.contains("Veuillez mettre à jour votre application pour continuer à jouer."))
-        assertTrue(DEFAULT_MANDATORY_UPDATE_MESSAGE.contains("TAPEZ ICI POUR METTRE À JOUR"))
     }
 
     @Test
     fun officialGithubReleasesUrlIsDefaultAndResolved() {
         val expected = "https://github.com/youssefsaidi0347-stack/fantasy-ligue-tunisienne-/releases/latest"
-        assertEquals(expected, com.example.update.OFFICIAL_ANDROID_UPDATE_URL)
+        assertEquals(expected, OFFICIAL_ANDROID_UPDATE_URL)
         assertEquals(expected, AppVersionConfig().androidUpdateUrl)
         assertEquals(expected, AppVersionManager.resolveAndroidUpdateUrl(null))
         assertEquals(expected, AppVersionManager.resolveAndroidUpdateUrl(AppVersionConfig(androidUpdateUrl = "")))

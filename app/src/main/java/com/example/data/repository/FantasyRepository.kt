@@ -67,10 +67,12 @@ interface FantasyRepository {
     suspend fun addClubPlayer(club: ClubEntity, name: String, position: Position, priceTnd: Long?): ActionResult
     suspend fun selectFormation(formation: Formation): ActionResult
     suspend fun setCaptain(playerId: String): ActionResult
+    suspend fun setViceCaptain(playerId: String): ActionResult
     suspend fun swapStarterAndBench(playerAId: String, playerBId: String): ActionResult
     suspend fun executeTransfer(outPlayerId: String, inPlayerId: String): ActionResult
     suspend fun createPrivateLeague(name: String): ActionResult
     suspend fun joinLeagueByCode(inviteCode: String): ActionResult
     suspend fun resetDemoTeam(): ActionResult
     suspend fun syncLiveFixtures(onGoalScored: (GoalAlertEvent) -> Unit = {}): SyncLiveResult
+    fun updateRemoteClubLockConfig(config: com.example.data.model.RemoteClubLockConfig?) {}
 }
