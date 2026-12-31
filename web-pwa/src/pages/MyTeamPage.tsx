@@ -199,17 +199,20 @@ export function MyTeamPage({
               return (
                 <span
                   key={entry.code}
+                  className="quota-pill"
                   style={{
-                    fontSize: '0.64rem',
-                    fontWeight: 800,
-                    padding: '2px 7px',
-                    borderRadius: 999,
-                    border: `1px solid ${over ? 'rgba(239,90,90,0.75)' : full ? 'rgba(240,194,75,0.6)' : 'rgba(114,152,206,0.25)'}`,
-                    background: over ? 'rgba(239,90,90,0.16)' : full ? 'rgba(240,194,75,0.14)' : 'rgba(255,255,255,0.04)',
-                    color: over ? '#FF8F8F' : full ? 'var(--gold-soft)' : 'var(--text-muted)',
+                    border: `1px solid ${over ? 'rgba(255,91,98,0.75)' : full ? 'rgba(242,201,76,0.65)' : 'rgba(132,168,219,0.24)'}`,
+                    background: over ? 'rgba(255,91,98,0.16)' : full ? 'rgba(242,201,76,0.14)' : 'rgba(6,14,28,0.58)',
+                    color: over ? '#FF9AA0' : full ? 'var(--gold-soft)' : 'var(--text-muted)',
                   }}
                 >
-                  {entry.code} {entry.count}/{MAX_PLAYERS_PER_CLUB}
+                  <span>{entry.code}</span>
+                  <span className="quota-dots" aria-hidden="true">
+                    {[0, 1, 2].map((idx) => (
+                      <span key={idx} className={`quota-dot ${idx < entry.count ? 'filled' : ''}`} />
+                    ))}
+                  </span>
+                  <span>{entry.count}/{MAX_PLAYERS_PER_CLUB}</span>
                 </span>
               );
             })}
@@ -275,7 +278,7 @@ export function MyTeamPage({
             borderColor: selectedIsLocked ? '#EF5A5A' : 'var(--gold)',
             background: selectedIsLocked
               ? 'linear-gradient(95deg, rgba(239,90,90,0.2), rgba(20,38,68,0.95))'
-              : 'linear-gradient(95deg, rgba(240,194,75,0.2), rgba(20,38,68,0.95))',
+              : 'linear-gradient(95deg, rgba(242,201,76,0.2), rgba(14,28,52,0.96))',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
@@ -321,7 +324,7 @@ export function MyTeamPage({
                   minHeight: 38,
                   padding: '6px 12px',
                   fontSize: '0.78rem',
-                  borderColor: 'rgba(240,194,75,0.55)',
+                  borderColor: 'rgba(242,201,76,0.55)',
                   color: 'var(--gold-soft)',
                   opacity: selectedIsLocked ? 0.5 : 1,
                 }}
@@ -366,107 +369,117 @@ export function MyTeamPage({
         </div>
       )}
 
-      {/* Broadcast Football Pitch with realistic SVG field markings */}
-      <div className={`pitch ${displayTeam.formation === '4-2-3-1' ? 'pitch-5rows' : ''}`}>
-        <svg className="pitch-svg-lines" viewBox="0 0 400 560" preserveAspectRatio="none" aria-hidden="true">
-          {/* Outer touchline */}
-          <rect x="14" y="14" width="372" height="532" rx="6" fill="none" stroke="#FFFFFF" strokeWidth="2.5" />
-          {/* Halfway line & center circle */}
-          <line x1="14" y1="280" x2="386" y2="280" stroke="#FFFFFF" strokeWidth="2" />
-          <circle cx="200" cy="280" r="50" fill="none" stroke="#FFFFFF" strokeWidth="2" />
-          <circle cx="200" cy="280" r="4" fill="#FFFFFF" />
-          {/* Top penalty box */}
-          <rect x="92" y="14" width="216" height="82" fill="none" stroke="#FFFFFF" strokeWidth="2" />
-          <rect x="146" y="14" width="108" height="30" fill="none" stroke="#FFFFFF" strokeWidth="2" />
-          <path d="M 156 96 A 50 50 0 0 0 244 96" fill="none" stroke="#FFFFFF" strokeWidth="2" />
-          {/* Bottom penalty box */}
-          <rect x="92" y="464" width="216" height="82" fill="none" stroke="#FFFFFF" strokeWidth="2" />
-          <rect x="146" y="516" width="108" height="30" fill="none" stroke="#FFFFFF" strokeWidth="2" />
-          <path d="M 156 464 A 50 50 0 0 1 244 464" fill="none" stroke="#FFFFFF" strokeWidth="2" />
-        </svg>
+      {/* Flat 2D Broadcast Football Pitch (Zero 3D Perspective) */}
+      <div className="pitch-frame">
+        <div className={`pitch ${displayTeam.formation === '4-2-3-1' ? 'pitch-5rows' : ''}`}>
+          <span className="pitch-formation-pill">{displayTeam.formation}</span>
+          <svg className="pitch-svg-lines" viewBox="0 0 400 560" preserveAspectRatio="none" aria-hidden="true">
+            {/* Outer touchline */}
+            <rect x="12" y="12" width="376" height="536" rx="4" fill="none" stroke="#FFFFFF" strokeWidth="2.4" />
+            {/* Corner arcs */}
+            <path d="M 12 28 A 16 16 0 0 0 28 12" fill="none" stroke="#FFFFFF" strokeWidth="1.8" />
+            <path d="M 372 12 A 16 16 0 0 0 388 28" fill="none" stroke="#FFFFFF" strokeWidth="1.8" />
+            <path d="M 12 532 A 16 16 0 0 1 28 548" fill="none" stroke="#FFFFFF" strokeWidth="1.8" />
+            <path d="M 372 548 A 16 16 0 0 1 388 532" fill="none" stroke="#FFFFFF" strokeWidth="1.8" />
+            {/* Halfway line & center circle */}
+            <line x1="12" y1="280" x2="388" y2="280" stroke="#FFFFFF" strokeWidth="2" />
+            <circle cx="200" cy="280" r="52" fill="none" stroke="#FFFFFF" strokeWidth="2" />
+            <circle cx="200" cy="280" r="4.5" fill="#FFFFFF" />
+            {/* Top penalty box, 6-yard box, spot & D-arc */}
+            <rect x="88" y="12" width="224" height="84" fill="none" stroke="#FFFFFF" strokeWidth="2" />
+            <rect x="144" y="12" width="112" height="30" fill="none" stroke="#FFFFFF" strokeWidth="2" />
+            <circle cx="200" cy="68" r="3" fill="#FFFFFF" />
+            <path d="M 156 96 A 48 48 0 0 0 244 96" fill="none" stroke="#FFFFFF" strokeWidth="2" />
+            {/* Bottom penalty box, 6-yard box, spot & D-arc */}
+            <rect x="88" y="464" width="224" height="84" fill="none" stroke="#FFFFFF" strokeWidth="2" />
+            <rect x="144" y="518" width="112" height="30" fill="none" stroke="#FFFFFF" strokeWidth="2" />
+            <circle cx="200" cy="492" r="3" fill="#FFFFFF" />
+            <path d="M 156 464 A 48 48 0 0 1 244 464" fill="none" stroke="#FFFFFF" strokeWidth="2" />
+          </svg>
 
-        {rows.map((row) => {
-          const denseRow = row.list.length >= 5;
-          return (
-          <div className={`pitch-row ${denseRow ? 'pitch-row-dense' : ''}`} key={row.label} data-row={row.label}>
-            {row.list.map((p) => {
-              const isCap = p.id === displayTeam.captainPlayerId;
-              const isVice = p.id === displayTeam.viceCaptainPlayerId;
-              const isLocked = isClubLocked(clubLocks, p.clubCode);
-              return (
-                <button
-                  key={p.id}
-                  className={`player-node ${denseRow ? 'player-node-dense' : ''} ${selectedId === p.id ? 'selected' : ''}`}
-                  onClick={() => handleTapPlayer(p)}
-                >
-                  <div className="player-jersey-anchor">
-                    <ClubJersey
-                      clubCode={p.clubCode}
-                      color={p.clubColor}
-                      alt={p.club}
-                      variant={denseRow ? 'pitch-dense' : 'pitch'}
-                    />
-                    {isLocked && (
-                      <span
-                        title={`${p.clubCode} verrouillé`}
-                        aria-label={`${p.clubCode} verrouillé`}
-                        style={{
-                          position: 'absolute',
-                          top: 1,
-                          left: 1,
-                          width: 18,
-                          height: 18,
-                          borderRadius: '50%',
-                          background: '#D93E3E',
-                          border: '1.5px solid #0B192E',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          color: '#fff',
-                          zIndex: 3,
-                        }}
-                      >
-                        <Lock size={10} />
-                      </span>
-                    )}
-                    {(isCap || isVice) && (
-                      <span
-                        className="badge-cap"
-                        style={isVice && !isCap ? { background: 'linear-gradient(135deg,#e3ecf7,#9fb2c9)' } : undefined}
-                      >
-                        {isCap ? 'C' : 'V'}
-                      </span>
-                    )}
-                  </div>
-                  <span
-                    className="node-tag"
-                    style={{ borderBottom: `2px solid ${POSITION_COLORS[p.position]}` }}
+          {rows.map((row) => {
+            const denseRow = row.list.length >= 5;
+            return (
+            <div className={`pitch-row ${denseRow ? 'pitch-row-dense' : ''}`} key={row.label} data-row={row.label}>
+              {row.list.map((p) => {
+                const isCap = p.id === displayTeam.captainPlayerId;
+                const isVice = p.id === displayTeam.viceCaptainPlayerId;
+                const isLocked = isClubLocked(clubLocks, p.clubCode);
+                return (
+                  <button
+                    key={p.id}
+                    className={`player-node ${denseRow ? 'player-node-dense' : ''} ${selectedId === p.id ? 'selected' : ''}`}
+                    onClick={() => handleTapPlayer(p)}
                   >
-                    {p.shortName}
-                  </span>
-                  <span
-                    className="node-meta"
-                    style={isCap ? undefined : { background: 'rgba(255, 255, 255, 0.94)' }}
-                  >
-                    {displayTeam.formation === '4-2-3-1' && (row.label === 'MO' || row.label === 'MD')
-                      ? row.label
-                      : p.position}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-          );
-        })}
+                    <div className="player-jersey-anchor">
+                      <ClubJersey
+                        clubCode={p.clubCode}
+                        color={p.clubColor}
+                        alt={p.club}
+                        variant={denseRow ? 'pitch-dense' : 'pitch'}
+                      />
+                      {isLocked && (
+                        <span
+                          title={`${p.clubCode} verrouillé`}
+                          aria-label={`${p.clubCode} verrouillé`}
+                          style={{
+                            position: 'absolute',
+                            top: 1,
+                            left: 1,
+                            width: 18,
+                            height: 18,
+                            borderRadius: '50%',
+                            background: '#D93E3E',
+                            border: '1.5px solid #0B192E',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            color: '#fff',
+                            zIndex: 3,
+                          }}
+                        >
+                          <Lock size={10} />
+                        </span>
+                      )}
+                      {(isCap || isVice) && (
+                        <span
+                          className="badge-cap"
+                          style={isVice && !isCap ? { background: 'linear-gradient(135deg,#f3f7fc,#9db0c8)' } : undefined}
+                        >
+                          {isCap ? 'C' : 'V'}
+                        </span>
+                      )}
+                    </div>
+                    <span
+                      className="node-tag"
+                      style={{ borderBottom: `2px solid ${POSITION_COLORS[p.position]}` }}
+                    >
+                      {p.shortName}
+                    </span>
+                    <span
+                      className="node-meta"
+                      style={isCap ? undefined : { background: 'rgba(255, 255, 255, 0.96)' }}
+                    >
+                      {displayTeam.formation === '4-2-3-1' && (row.label === 'MO' || row.label === 'MD')
+                        ? row.label
+                        : p.position}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            );
+          })}
+        </div>
       </div>
 
-      {/* Bench Dugout Deck */}
-      <div className="card">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-          <span className="font-display" style={{ fontSize: '0.95rem', fontWeight: 800, color: 'var(--gold)', letterSpacing: '0.04em' }}>
-            BANC DES REMPLAÇANTS ({bench.length})
+      {/* Elevated Bench Dugout Tray */}
+      <div className="bench-tray">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 11 }}>
+          <span className="section-eyebrow" style={{ fontSize: '0.88rem' }}>
+            Banc des remplaçants ({bench.length})
           </span>
-          <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+          <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 600 }}>
             {starterCount} titulaires • {displayTeam.formation}
           </span>
         </div>

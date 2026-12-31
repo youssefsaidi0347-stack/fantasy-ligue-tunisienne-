@@ -308,8 +308,8 @@ export function NewsPage({ userEmail, onToast }: NewsPageProps) {
         </div>
       ) : (
         <div className="grid-cards">
-          {filtered.map((article) => (
-            <NewsCard key={article.id} article={article} base={base} />
+          {filtered.map((article, idx) => (
+            <NewsCard key={article.id} article={article} base={base} featured={idx === 0} />
           ))}
         </div>
       )}
@@ -333,7 +333,7 @@ export function NewsPage({ userEmail, onToast }: NewsPageProps) {
   );
 }
 
-function NewsCard({ article, base }: { article: NewsArticle; base: string }) {
+function NewsCard({ article, base, featured }: { article: NewsArticle; base: string; featured?: boolean }) {
   const [imgFailed, setImgFailed] = useState(false);
   const clubLogo = article.clubCode
     ? `${base}logos/ic_club_${article.clubCode.toLowerCase()}.png`
@@ -345,20 +345,17 @@ function NewsCard({ article, base }: { article: NewsArticle; base: string }) {
       ? { color: 'var(--success)', borderColor: 'rgba(45,212,127,0.6)' }
       : article.verificationStatus === 'RUMOR'
       ? { color: 'var(--warning)', borderColor: 'rgba(245,170,60,0.6)' }
-      : { color: 'var(--blue-accent)', borderColor: 'rgba(74,168,255,0.6)' };
+      : { color: 'var(--blue-accent)', borderColor: 'rgba(79,176,255,0.6)' };
 
   const showRemoteImg = Boolean(article.imageUrl && !imgFailed);
   const hasLink = Boolean(article.sourceUrl && article.sourceUrl.startsWith('https://'));
 
   return (
     <article
-      className="card"
+      className={`card news-card-2d ${featured ? 'news-card-featured' : ''}`}
       style={{
-        padding: 0,
-        overflow: 'hidden',
-        display: 'flex',
-        flexDirection: 'column',
-        borderColor: article.isBreaking ? 'rgba(255,91,98,0.75)' : undefined,
+        borderColor: article.isBreaking ? 'rgba(255,91,98,0.78)' : undefined,
+        boxShadow: article.isBreaking ? 'var(--shadow-crimson), var(--shadow-sm)' : undefined,
       }}
     >
       {/* Image Banner */}

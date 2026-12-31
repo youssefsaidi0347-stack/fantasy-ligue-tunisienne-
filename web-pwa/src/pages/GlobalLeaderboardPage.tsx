@@ -251,7 +251,7 @@ export function GlobalLeaderboardPage({ authUser, onToast }: GlobalLeaderboardPa
 
   const renderPodiumSpot = (
     ranked: RankedLeaderboardEntry | undefined,
-    medal: string,
+    rankNum: 1 | 2 | 3,
     accent: string,
     champion: boolean
   ) => {
@@ -262,31 +262,40 @@ export function GlobalLeaderboardPage({ authUser, onToast }: GlobalLeaderboardPa
         style={{
           flex: champion ? 1.18 : 1,
           background: champion
-            ? 'linear-gradient(180deg, #2b1d07 0%, #14141a 100%)'
-            : 'linear-gradient(180deg, #1b1b23 0%, #121217 100%)',
-          border: `${champion || isMe ? 2 : 1}px solid ${accent}`,
-          borderRadius: 16,
-          padding: champion ? '18px 10px' : '12px 8px',
+            ? 'radial-gradient(ellipse 90% 60% at 50% 0%, rgba(242,201,76,0.22), transparent 65%), linear-gradient(180deg, rgba(28,48,80,0.96) 0%, rgba(9,21,41,0.98) 100%)'
+            : 'linear-gradient(180deg, rgba(22,42,74,0.94) 0%, rgba(9,21,41,0.98) 100%)',
+          border: `${champion || isMe ? 1.5 : 1}px solid ${accent}`,
+          borderRadius: 18,
+          padding: champion ? '18px 10px 14px' : '12px 8px',
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
-          gap: 6,
+          gap: 7,
           textAlign: 'center',
-          boxShadow: champion ? '0 0 26px rgba(240,194,75,0.2)' : '0 4px 16px rgba(0,0,0,0.45)',
+          boxShadow: champion ? '0 0 26px rgba(242,201,76,0.18), inset 0 1px 0 rgba(255,255,255,0.16)' : '0 6px 16px rgba(2,7,16,0.46), inset 0 1px 0 rgba(255,255,255,0.08)',
         }}
       >
-        <div style={{ fontSize: champion ? '1.7rem' : '1.35rem', lineHeight: 1 }}>{medal}</div>
+        <span
+          className={`podium-medal-disc podium-medal-${rankNum}`}
+          style={{
+            width: champion ? 32 : 26,
+            height: champion ? 32 : 26,
+            fontSize: champion ? '1rem' : '0.84rem',
+          }}
+        >
+          {rankNum}
+        </span>
         <Avatar
           name={ranked.entry.displayName}
           photoUrl={ranked.entry.photoUrl}
           ringColor={accent}
-          size={champion ? 52 : 42}
+          size={champion ? 54 : 42}
         />
         <div
           style={{
             fontWeight: 800,
             fontSize: '0.84rem',
-            color: '#f8f8fa',
+            color: '#f8fbff',
             maxWidth: '100%',
             overflow: 'hidden',
             textOverflow: 'ellipsis',
@@ -297,7 +306,7 @@ export function GlobalLeaderboardPage({ authUser, onToast }: GlobalLeaderboardPa
         </div>
         <div
           className="font-display"
-          style={{ fontWeight: 900, fontSize: champion ? '1.25rem' : '1rem', color: accent }}
+          style={{ fontWeight: 900, fontSize: champion ? '1.3rem' : '1.05rem', color: accent }}
         >
           {ranked.entry.points} pts
         </div>
@@ -311,19 +320,12 @@ export function GlobalLeaderboardPage({ authUser, onToast }: GlobalLeaderboardPa
         display: 'flex',
         flexDirection: 'column',
         gap: 14,
-        background: 'linear-gradient(180deg, #1a090b 0%, #0a0a0d 24%, #0a0a0d 100%)',
-        borderRadius: 20,
-        padding: 14,
-        border: '1px solid #2b2b36',
       }}
     >
-      {/* Header */}
+      {/* Broadcast Header */}
       <div
+        className="card card-gold"
         style={{
-          background: '#14141a',
-          border: '1px solid rgba(225,38,44,0.6)',
-          borderRadius: 16,
-          padding: '14px 16px',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
@@ -332,34 +334,31 @@ export function GlobalLeaderboardPage({ authUser, onToast }: GlobalLeaderboardPa
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
           <div
+            className="icon-medallion"
             style={{
               width: 48,
               height: 48,
               borderRadius: 14,
-              background: 'linear-gradient(135deg, #e1262c 0%, #8f1217 100%)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexShrink: 0,
-              boxShadow: '0 0 18px rgba(225,38,44,0.35)',
+              background: 'linear-gradient(135deg, rgba(242,201,76,0.32), rgba(224,40,53,0.28))',
+              border: '1px solid rgba(242,201,76,0.58)',
             }}
           >
-            <Trophy size={24} color="#f0c24b" />
+            <Trophy size={24} color="var(--gold-soft)" />
           </div>
           <div style={{ minWidth: 0 }}>
             <h1
               className="font-display"
               style={{
-                fontSize: '1.5rem',
+                fontSize: '1.68rem',
                 fontWeight: 900,
-                lineHeight: 1.05,
-                color: '#f8f8fa',
+                lineHeight: 1,
+                color: 'var(--text-white)',
                 margin: 0,
               }}
             >
-              CLASSEMENT <span style={{ color: '#f0c24b' }}>MONDIAL</span>
+              CLASSEMENT <span style={{ color: 'var(--gold)' }}>MONDIAL</span>
             </h1>
-            <div style={{ fontSize: '0.76rem', color: '#a2a2b0', marginTop: 3 }}>
+            <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: 3 }}>
               Top 500 officiel • Journée {selectedMw} • Mise à jour en direct
             </div>
           </div>
@@ -378,9 +377,9 @@ export function GlobalLeaderboardPage({ authUser, onToast }: GlobalLeaderboardPa
                 minWidth: 48,
                 minHeight: 48,
                 borderRadius: 12,
-                background: '#1f1607',
-                border: '1px solid #f0c24b',
-                color: '#f0c24b',
+                background: 'rgba(242,201,76,0.14)',
+                border: '1px solid rgba(242,201,76,0.72)',
+                color: 'var(--gold)',
                 cursor: 'pointer',
                 display: 'flex',
                 alignItems: 'center',
@@ -397,9 +396,9 @@ export function GlobalLeaderboardPage({ authUser, onToast }: GlobalLeaderboardPa
               minWidth: 48,
               minHeight: 48,
               borderRadius: 12,
-              background: '#1c1c24',
-              border: '1px solid #2b2b36',
-              color: '#f8f8fa',
+              background: 'var(--navy-surface-elevated)',
+              border: '1px solid var(--border-subtle)',
+              color: 'var(--text-white)',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
@@ -414,7 +413,7 @@ export function GlobalLeaderboardPage({ authUser, onToast }: GlobalLeaderboardPa
       {/* Matchweek selector (1..30) */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-          <span style={{ fontSize: '0.76rem', fontWeight: 800, color: '#f0c24b', letterSpacing: '0.04em' }}>
+          <span className="section-eyebrow" style={{ color: 'var(--gold)' }}>
             JOURNÉE (1 À 30)
           </span>
           <span
@@ -426,9 +425,9 @@ export function GlobalLeaderboardPage({ authUser, onToast }: GlobalLeaderboardPa
               borderRadius: 999,
               fontSize: '0.72rem',
               fontWeight: 700,
-              color: isValidated ? '#f0c24b' : '#ff8a8e',
-              background: isValidated ? 'rgba(240,194,75,0.14)' : 'rgba(225,38,44,0.14)',
-              border: `1px solid ${isValidated ? '#f0c24b' : '#e1262c'}`,
+              color: isValidated ? 'var(--gold-soft)' : '#ff9ea3',
+              background: isValidated ? 'rgba(242,201,76,0.14)' : 'rgba(224,40,53,0.16)',
+              border: `1px solid ${isValidated ? 'rgba(242,201,76,0.65)' : 'var(--crimson)'}`,
             }}
           >
             {isValidated && <Verified size={13} />}
@@ -464,9 +463,13 @@ export function GlobalLeaderboardPage({ authUser, onToast }: GlobalLeaderboardPa
                   minHeight: 48,
                   padding: '0 14px',
                   borderRadius: 12,
-                  background: active ? '#e1262c' : '#1c1c24',
-                  border: active ? '2px solid #f0c24b' : '1px solid #2b2b36',
-                  color: active ? '#f8f8fa' : '#a2a2b0',
+                  background: active
+                    ? 'linear-gradient(135deg, var(--gold-soft), var(--gold))'
+                    : 'var(--navy-surface)',
+                  border: active
+                    ? '1.5px solid var(--gold-soft)'
+                    : '1px solid var(--border-subtle)',
+                  color: active ? 'var(--navy-deep)' : 'var(--text-muted)',
                   fontWeight: 900,
                   fontSize: '0.86rem',
                   cursor: 'pointer',
@@ -482,25 +485,24 @@ export function GlobalLeaderboardPage({ authUser, onToast }: GlobalLeaderboardPa
 
       {/* MY RANKING Card */}
       <div
+        className="card card-gold"
         style={{
-          borderRadius: 18,
-          border: `1.5px solid ${isOutsideTop500 ? '#e1262c' : '#f0c24b'}`,
-          background: 'linear-gradient(100deg, #2d0d11 0%, #14141a 52%, #241b09 100%)',
+          border: `1.5px solid ${isOutsideTop500 ? 'var(--crimson)' : 'rgba(242,201,76,0.72)'}`,
+          background: 'linear-gradient(120deg, rgba(224,40,53,0.18) 0%, #142746 48%, rgba(242,201,76,0.14) 100%)',
           padding: 16,
           display: 'flex',
           flexDirection: 'column',
           gap: 10,
-          boxShadow: '0 8px 24px rgba(0,0,0,0.45)',
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <span style={{ fontSize: '0.73rem', fontWeight: 900, color: '#f0c24b', letterSpacing: '0.06em' }}>
+          <span className="section-eyebrow" style={{ color: 'var(--gold-soft)' }}>
             MY RANKING • J{selectedMw}
           </span>
           {isOutsideTop500 && (
             <span
               style={{
-                background: '#e1262c',
+                background: 'var(--crimson)',
                 color: '#fff',
                 fontSize: '0.68rem',
                 fontWeight: 900,
@@ -521,14 +523,15 @@ export function GlobalLeaderboardPage({ authUser, onToast }: GlobalLeaderboardPa
                 width: 48,
                 height: 48,
                 borderRadius: '50%',
-                background: 'linear-gradient(135deg, #ffe082, #f0c24b)',
-                color: '#0a0a0d',
+                background: 'linear-gradient(135deg, #fde69e, #f2c94c)',
+                color: '#091529',
                 fontWeight: 900,
                 fontSize: displayRank && displayRank > 999 ? '0.9rem' : '1.15rem',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 flexShrink: 0,
+                boxShadow: '0 4px 14px rgba(242,201,76,0.3)',
               }}
             >
               {displayRank !== null ? `#${displayRank}` : '—'}
@@ -536,7 +539,7 @@ export function GlobalLeaderboardPage({ authUser, onToast }: GlobalLeaderboardPa
             <Avatar
               name={displayEntry?.displayName ?? fallbackName}
               photoUrl={displayEntry?.photoUrl ?? fallbackPhoto}
-              ringColor="#f0c24b"
+              ringColor="var(--gold)"
               size={40}
             />
             <div style={{ minWidth: 0 }}>
@@ -544,7 +547,7 @@ export function GlobalLeaderboardPage({ authUser, onToast }: GlobalLeaderboardPa
                 style={{
                   fontWeight: 800,
                   fontSize: '1rem',
-                  color: '#f8f8fa',
+                  color: 'var(--text-white)',
                   overflow: 'hidden',
                   textOverflow: 'ellipsis',
                   whiteSpace: 'nowrap',
@@ -552,7 +555,7 @@ export function GlobalLeaderboardPage({ authUser, onToast }: GlobalLeaderboardPa
               >
                 {displayEntry?.displayName ?? fallbackName}
               </div>
-              <div style={{ fontSize: '0.73rem', color: '#a2a2b0', marginTop: 2 }}>
+              <div style={{ fontSize: '0.73rem', color: 'var(--text-muted)', marginTop: 2 }}>
                 {myRanking.errorMessage
                   ? myRanking.errorMessage
                   : displayEntry?.validatedByAdmin
@@ -565,26 +568,25 @@ export function GlobalLeaderboardPage({ authUser, onToast }: GlobalLeaderboardPa
           <div style={{ textAlign: 'right', flexShrink: 0 }}>
             <div
               className="font-display"
-              style={{ fontSize: '1.8rem', fontWeight: 900, color: '#f0c24b', lineHeight: 1 }}
+              style={{ fontSize: '1.8rem', fontWeight: 900, color: 'var(--gold)', lineHeight: 1 }}
             >
               {displayEntry?.points ?? 0}
             </div>
-            <div style={{ fontSize: '0.68rem', fontWeight: 700, color: '#a2a2b0' }}>PTS</div>
+            <div style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--text-muted)' }}>PTS</div>
           </div>
         </div>
       </div>
 
       {/* Loading / Error / Empty / Podium + Top 500 */}
       {loading && rankedList.length === 0 ? (
-        <div style={{ textAlign: 'center', padding: 36, color: '#f0c24b', fontWeight: 700 }}>
+        <div style={{ textAlign: 'center', padding: 36, color: 'var(--gold)', fontWeight: 700 }}>
           Chargement du classement mondial...
         </div>
       ) : errorMsg && rankedList.length === 0 ? (
         <div
+          className="card"
           style={{
-            background: '#14141a',
-            border: '1px solid #e1262c',
-            borderRadius: 16,
+            border: '1px solid var(--crimson)',
             padding: 18,
             textAlign: 'center',
             display: 'flex',
@@ -593,14 +595,14 @@ export function GlobalLeaderboardPage({ authUser, onToast }: GlobalLeaderboardPa
             alignItems: 'center',
           }}
         >
-          <div style={{ color: '#ff8a8e', fontSize: '0.88rem' }}>{errorMsg}</div>
+          <div style={{ color: '#ff9ea3', fontSize: '0.88rem' }}>{errorMsg}</div>
           <button
             onClick={() => setRefreshNonce((n) => n + 1)}
             style={{
               minHeight: 48,
               padding: '0 20px',
               borderRadius: 12,
-              background: '#e1262c',
+              background: 'var(--crimson)',
               color: '#fff',
               border: 'none',
               fontWeight: 800,
@@ -612,10 +614,8 @@ export function GlobalLeaderboardPage({ authUser, onToast }: GlobalLeaderboardPa
         </div>
       ) : rankedList.length === 0 ? (
         <div
+          className="card"
           style={{
-            background: '#14141a',
-            border: '1px solid #2b2b36',
-            borderRadius: 16,
             padding: 24,
             textAlign: 'center',
             display: 'flex',
@@ -624,17 +624,17 @@ export function GlobalLeaderboardPage({ authUser, onToast }: GlobalLeaderboardPa
             alignItems: 'center',
           }}
         >
-          <Trophy size={32} color="#f0c24b" />
-          <div style={{ fontWeight: 800, color: '#f8f8fa' }}>
+          <Trophy size={32} color="var(--gold)" />
+          <div style={{ fontWeight: 800, color: 'var(--text-white)' }}>
             Aucun participant classé pour la Journée {selectedMw}
           </div>
-          <div style={{ fontSize: '0.8rem', color: '#a2a2b0', maxWidth: 420 }}>
+          <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', maxWidth: 420 }}>
             Le classement affiche uniquement les vrais comptes Google et leurs points officiels validés.
           </div>
         </div>
       ) : (
         <>
-          {/* Podium */}
+          {/* Flat 2D Metallic Broadcast Podium */}
           <div
             style={{
               display: 'flex',
@@ -643,9 +643,9 @@ export function GlobalLeaderboardPage({ authUser, onToast }: GlobalLeaderboardPa
               marginTop: 4,
             }}
           >
-            {renderPodiumSpot(podium[1], '🥈', '#cfd4de', false)}
-            {renderPodiumSpot(podium[0], '🥇', '#f0c24b', true)}
-            {renderPodiumSpot(podium[2], '🥉', '#d08b5b', false)}
+            {renderPodiumSpot(podium[1], 2, '#d5dfea', false)}
+            {renderPodiumSpot(podium[0], 1, '#f2c94c', true)}
+            {renderPodiumSpot(podium[2], 3, '#d79460', false)}
           </div>
 
           {/* List header */}
@@ -657,10 +657,10 @@ export function GlobalLeaderboardPage({ authUser, onToast }: GlobalLeaderboardPa
               marginTop: 4,
             }}
           >
-            <span style={{ fontSize: '0.8rem', fontWeight: 900, color: '#f0c24b', letterSpacing: '0.04em' }}>
+            <span className="section-eyebrow" style={{ color: 'var(--gold)' }}>
               TOP 500 — JOURNÉE {selectedMw}
             </span>
-            <span style={{ fontSize: '0.75rem', color: '#a2a2b0' }}>{rankedList.length} affichés</span>
+            <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{rankedList.length} affichés</span>
           </div>
 
           {/* Rows up to 500 */}
@@ -669,27 +669,23 @@ export function GlobalLeaderboardPage({ authUser, onToast }: GlobalLeaderboardPa
               const isMe = ranked.entry.userId === authUser.uid;
               const accent =
                 ranked.rank === 1
-                  ? '#f0c24b'
+                  ? '#f2c94c'
                   : ranked.rank === 2
-                  ? '#cfd4de'
+                  ? '#d5dfea'
                   : ranked.rank === 3
-                  ? '#d08b5b'
-                  : '#a2a2b0';
-              const medalOrRank =
-                ranked.rank === 1
-                  ? '🥇'
-                  : ranked.rank === 2
-                  ? '🥈'
-                  : ranked.rank === 3
-                  ? '🥉'
-                  : `${ranked.rank}`;
+                  ? '#d79460'
+                  : 'var(--text-muted)';
 
               return (
                 <div
                   key={ranked.entry.userId}
                   style={{
-                    background: isMe ? '#281013' : '#14141a',
-                    border: `${isMe ? 1.5 : 1}px solid ${isMe ? '#f0c24b' : '#2b2b36'}`,
+                    background: isMe
+                      ? 'linear-gradient(95deg, rgba(242,201,76,0.16), var(--navy-surface-elevated))'
+                      : 'var(--navy-surface)',
+                    border: `${isMe ? 1.5 : 1}px solid ${
+                      isMe ? 'rgba(242,201,76,0.72)' : 'var(--border-subtle)'
+                    }`,
                     borderRadius: 14,
                     padding: '10px 14px',
                     display: 'flex',
@@ -700,19 +696,36 @@ export function GlobalLeaderboardPage({ authUser, onToast }: GlobalLeaderboardPa
                   <div
                     style={{
                       width: 34,
-                      textAlign: 'center',
-                      fontWeight: 900,
-                      fontSize: ranked.rank <= 3 ? '1.15rem' : '0.92rem',
-                      color: accent,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
                       flexShrink: 0,
                     }}
                   >
-                    {medalOrRank}
+                    {ranked.rank <= 3 ? (
+                      <span
+                        className={`podium-medal-disc podium-medal-${ranked.rank}`}
+                        style={{ width: 28, height: 28, fontSize: '0.78rem' }}
+                      >
+                        {ranked.rank}
+                      </span>
+                    ) : (
+                      <span
+                        className="font-display"
+                        style={{
+                          fontWeight: 900,
+                          fontSize: '0.96rem',
+                          color: accent,
+                        }}
+                      >
+                        {ranked.rank}
+                      </span>
+                    )}
                   </div>
                   <Avatar
                     name={ranked.entry.displayName}
                     photoUrl={ranked.entry.photoUrl}
-                    ringColor={isMe ? '#f0c24b' : '#2b2b36'}
+                    ringColor={isMe ? 'var(--gold)' : 'var(--border-subtle)'}
                     size={36}
                   />
                   <div style={{ flex: 1, minWidth: 0 }}>
@@ -720,7 +733,7 @@ export function GlobalLeaderboardPage({ authUser, onToast }: GlobalLeaderboardPa
                       <span
                         style={{
                           fontWeight: 700,
-                          color: '#f8f8fa',
+                          color: 'var(--text-white)',
                           fontSize: '0.9rem',
                           overflow: 'hidden',
                           textOverflow: 'ellipsis',
@@ -732,8 +745,8 @@ export function GlobalLeaderboardPage({ authUser, onToast }: GlobalLeaderboardPa
                       {isMe && (
                         <span
                           style={{
-                            background: '#f0c24b',
-                            color: '#0a0a0d',
+                            background: 'var(--gold)',
+                            color: 'var(--navy-deep)',
                             fontWeight: 900,
                             fontSize: '0.62rem',
                             padding: '1px 6px',
@@ -746,7 +759,7 @@ export function GlobalLeaderboardPage({ authUser, onToast }: GlobalLeaderboardPa
                       )}
                     </div>
                     {ranked.entry.validatedByAdmin && (
-                      <div style={{ fontSize: '0.7rem', color: 'rgba(240,194,75,0.85)' }}>
+                      <div style={{ fontSize: '0.7rem', color: 'rgba(253,230,158,0.85)' }}>
                         Score officiel validé
                       </div>
                     )}
@@ -756,7 +769,7 @@ export function GlobalLeaderboardPage({ authUser, onToast }: GlobalLeaderboardPa
                     style={{
                       fontWeight: 900,
                       fontSize: '1.05rem',
-                      color: isMe || ranked.rank <= 3 ? accent : '#f8f8fa',
+                      color: isMe || ranked.rank <= 3 ? accent : 'var(--text-white)',
                       flexShrink: 0,
                     }}
                   >
@@ -771,15 +784,12 @@ export function GlobalLeaderboardPage({ authUser, onToast }: GlobalLeaderboardPa
             <button
               onClick={handleLoadMore}
               disabled={loadingMore}
+              className="btn btn-surface"
               style={{
                 minHeight: 48,
                 width: '100%',
-                borderRadius: 14,
-                background: '#1c1c24',
-                border: '1px solid rgba(240,194,75,0.65)',
-                color: '#f0c24b',
-                fontWeight: 800,
-                cursor: 'pointer',
+                borderColor: 'rgba(242,201,76,0.58)',
+                color: 'var(--gold-soft)',
               }}
             >
               {loadingMore
@@ -796,7 +806,7 @@ export function GlobalLeaderboardPage({ authUser, onToast }: GlobalLeaderboardPa
           style={{
             position: 'fixed',
             inset: 0,
-            background: 'rgba(0,0,0,0.78)',
+            background: 'rgba(5,12,25,0.82)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -807,21 +817,19 @@ export function GlobalLeaderboardPage({ authUser, onToast }: GlobalLeaderboardPa
         >
           <div
             onClick={(e) => e.stopPropagation()}
+            className="card card-gold"
             style={{
               width: '100%',
               maxWidth: 420,
-              background: '#121216',
-              border: '1.5px solid #f0c24b',
-              borderRadius: 18,
               padding: 20,
               display: 'flex',
               flexDirection: 'column',
               gap: 12,
-              color: '#f8f8fa',
+              color: 'var(--text-white)',
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <strong style={{ color: '#f0c24b', fontSize: '0.98rem' }}>
+              <strong style={{ color: 'var(--gold)', fontSize: '0.98rem' }}>
                 ADMIN — POINTS OFFICIELS J{selectedMw}
               </strong>
               <button
@@ -832,7 +840,7 @@ export function GlobalLeaderboardPage({ authUser, onToast }: GlobalLeaderboardPa
                   minHeight: 48,
                   background: 'transparent',
                   border: 'none',
-                  color: '#a2a2b0',
+                  color: 'var(--text-muted)',
                   cursor: 'pointer',
                   display: 'flex',
                   alignItems: 'center',
@@ -843,7 +851,7 @@ export function GlobalLeaderboardPage({ authUser, onToast }: GlobalLeaderboardPa
               </button>
             </div>
 
-            <label style={{ fontSize: '0.78rem', color: '#a2a2b0' }}>
+            <label style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
               UID Google du joueur
               <input
                 className="input"
@@ -853,7 +861,7 @@ export function GlobalLeaderboardPage({ authUser, onToast }: GlobalLeaderboardPa
               />
             </label>
 
-            <label style={{ fontSize: '0.78rem', color: '#a2a2b0' }}>
+            <label style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
               Nom Google (optionnel si existant)
               <input
                 className="input"
@@ -863,7 +871,7 @@ export function GlobalLeaderboardPage({ authUser, onToast }: GlobalLeaderboardPa
               />
             </label>
 
-            <label style={{ fontSize: '0.78rem', color: '#a2a2b0' }}>
+            <label style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
               Points officiels (0 à {MAX_POINTS})
               <input
                 className="input"
@@ -886,21 +894,14 @@ export function GlobalLeaderboardPage({ authUser, onToast }: GlobalLeaderboardPa
             </label>
 
             {adminError && (
-              <div style={{ color: '#ff6b70', fontSize: '0.8rem', fontWeight: 700 }}>{adminError}</div>
+              <div style={{ color: '#ff8a8e', fontSize: '0.8rem', fontWeight: 700 }}>{adminError}</div>
             )}
 
             <button
               onClick={() => void handleSaveAdminPoints()}
               disabled={adminSaving}
-              style={{
-                minHeight: 48,
-                borderRadius: 12,
-                background: '#e1262c',
-                color: '#fff',
-                border: 'none',
-                fontWeight: 900,
-                cursor: 'pointer',
-              }}
+              className="btn btn-gold"
+              style={{ minHeight: 48, width: '100%' }}
             >
               {adminSaving ? 'Validation...' : 'Valider les points officiels'}
             </button>

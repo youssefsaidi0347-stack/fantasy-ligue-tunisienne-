@@ -82,6 +82,7 @@ fun SettingsSheet(
     cloudSyncStatus: String? = null,
     isAdmin: Boolean = false,
     onOpenVersionAdmin: () -> Unit = {},
+    onOpenPlayersAdmin: () -> Unit = {},
     onSignOut: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
@@ -440,6 +441,50 @@ fun SettingsSheet(
                                         )
                                         Text(
                                             text = "Configurer la mise à jour obligatoire et les URLs",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = TextMuted,
+                                        )
+                                    }
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                        contentDescription = null,
+                                        tint = GoldAccent,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
+                            Surface(
+                                color = RoyalBlue.copy(alpha = 0.55f),
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.55f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        onDismiss()
+                                        onOpenPlayersAdmin()
+                                    }
+                                    .testTag("settings_open_admin_players"),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AdminPanelSettings,
+                                        contentDescription = null,
+                                        tint = GoldAccent,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Gestion des joueurs (Admin)",
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = GoldSoft,
+                                        )
+                                        Text(
+                                            text = "Modifier nom & prix (Firestore sécurisé)",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = TextMuted,
                                         )

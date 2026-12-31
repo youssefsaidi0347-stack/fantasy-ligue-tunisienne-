@@ -90,6 +90,22 @@ export function AdminVersionModal({
           </button>
         </div>
 
+        <div
+          style={{
+            padding: '10px 12px',
+            borderRadius: 12,
+            fontSize: '0.76rem',
+            lineHeight: 1.45,
+            background: currentConfig ? 'rgba(52,199,123,0.12)' : 'rgba(240,169,62,0.14)',
+            border: `1px solid ${currentConfig ? 'rgba(52,199,123,0.45)' : 'rgba(240,169,62,0.55)'}`,
+            color: currentConfig ? 'var(--success)' : 'var(--gold-soft)',
+          }}
+        >
+          {currentConfig
+            ? `Statut Firestore : /app_config/version actif — min. v${currentConfig.minSupportedVersion} (code ${currentConfig.minSupportedVersionCode}), dernière v${currentConfig.latestVersion} (code ${currentConfig.latestVersionCode}), forcer : ${currentConfig.forceUpdate ? 'OUI' : 'NON'}.`
+            : `Statut Firestore : document /app_config/version absent. Tant qu'il n'est pas publié avec une version minimale supérieure à la version installée (v${APP_VERSION}, code ${APP_VERSION_CODE}), l'écran de mise à jour obligatoire ne s'affiche pas.`}
+        </div>
+
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
           <label style={{ display: 'grid', gap: 4, fontSize: '0.76rem', color: 'var(--text-muted)' }}>
             Dernière version

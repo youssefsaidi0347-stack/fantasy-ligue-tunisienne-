@@ -209,25 +209,38 @@ fun StatMetricTile(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        color = NavySurfaceElevated,
+        color = NavySurfaceElevated.copy(alpha = 0.92f),
         shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, BorderSubtle.copy(alpha = 0.6f)),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.28f)),
+        shadowElevation = 2.dp,
         modifier = modifier,
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.06f),
+                            Color.Transparent,
+                        )
+                    )
+                )
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
+                text = label.uppercase(),
+                style = MaterialTheme.typography.labelSmall.copy(
+                    letterSpacing = 0.6.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
                 color = TextMuted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = value,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
                 color = accent,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -276,14 +289,28 @@ fun ScreenTitleHeader(
 fun SurfaceCard(
     modifier: Modifier = Modifier,
     color: Color = NavySurface,
-    borderColor: Color = BorderSubtle.copy(alpha = 0.65f),
+    borderColor: Color = BorderSubtle.copy(alpha = 0.72f),
     content: @Composable () -> Unit,
 ) {
     Surface(
         color = color,
         shape = RoundedCornerShape(18.dp),
         border = BorderStroke(1.dp, borderColor),
+        shadowElevation = 4.dp,
         modifier = modifier,
-        content = content,
+        content = {
+            Box(
+                modifier = Modifier.background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.045f),
+                            Color.Transparent,
+                        )
+                    )
+                )
+            ) {
+                content()
+            }
+        },
     )
 }

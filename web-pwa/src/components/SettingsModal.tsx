@@ -11,6 +11,7 @@ interface SettingsModalProps {
   cloudSyncStatus?: string | null;
   isAdmin?: boolean;
   onOpenVersionAdmin?: () => void;
+  onOpenPlayersAdmin?: () => void;
   onInstallClick?: () => void;
   onSignOut?: () => void;
   onClose: () => void;
@@ -28,6 +29,7 @@ export function SettingsModal({
   cloudSyncStatus,
   isAdmin,
   onOpenVersionAdmin,
+  onOpenPlayersAdmin,
   onInstallClick,
   onSignOut,
   onClose,
@@ -199,6 +201,18 @@ export function SettingsModal({
                 }}
               >
                 <ShieldAlert size={16} /> Gestion des versions (Admin)
+              </button>
+            )}
+            {isAdmin && onOpenPlayersAdmin && (
+              <button
+                className="btn btn-royal"
+                style={{ width: '100%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
+                onClick={() => {
+                  onClose();
+                  onOpenPlayersAdmin();
+                }}
+              >
+                <ShieldAlert size={16} /> Gestion des joueurs (Admin)
               </button>
             )}
             <button

@@ -34,13 +34,11 @@ export function LeaderboardAndLeaguesPage({
     }
     return (
       <div
-        className="card"
+        className="card card-gold"
         style={{
-          background: '#14141a',
-          borderColor: '#f0c24b',
           padding: 20,
           textAlign: 'center',
-          color: '#f8f8fa',
+          color: 'var(--text-white)',
         }}
       >
         Connectez-vous avec Google pour consulter le classement mondial ({team.teamName}).
@@ -50,12 +48,12 @@ export function LeaderboardAndLeaguesPage({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      <div className="card" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+      <div className="card card-gold" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
         <div
           className="icon-medallion"
-          style={{ background: 'linear-gradient(135deg, rgba(245,170,60,0.28), rgba(180,104,22,0.2))', border: '1px solid rgba(245,170,60,0.5)' }}
+          style={{ background: 'linear-gradient(135deg, rgba(242,201,76,0.3), rgba(190,143,31,0.2))', border: '1px solid rgba(242,201,76,0.55)' }}
         >
-          <Users size={22} color="var(--warning)" />
+          <Users size={22} color="var(--gold-soft)" />
         </div>
         <div>
           <h1 className="font-display" style={{ fontSize: '1.6rem', fontWeight: 900, lineHeight: 1 }}>

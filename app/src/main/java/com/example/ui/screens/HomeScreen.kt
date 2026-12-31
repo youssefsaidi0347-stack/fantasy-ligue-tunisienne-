@@ -183,7 +183,8 @@ fun HomeScreen(
             Surface(
                 shape = RoundedCornerShape(24.dp),
                 color = NavyDeep,
-                border = BorderStroke(1.2.dp, GoldAccent.copy(alpha = 0.65f)),
+                border = BorderStroke(1.2.dp, GoldAccent.copy(alpha = 0.72f)),
+                shadowElevation = 6.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("home_logo_showcase_card"),
@@ -195,11 +196,11 @@ fun HomeScreen(
                         .background(
                             Brush.radialGradient(
                                 colors = listOf(
-                                    GoldAccent.copy(alpha = 0.16f),
-                                    RoyalBlue.copy(alpha = 0.34f),
+                                    GoldAccent.copy(alpha = 0.22f),
+                                    RoyalBlue.copy(alpha = 0.36f),
                                     NavyDeep,
                                 ),
-                                radius = 460f,
+                                radius = 500f,
                             )
                         )
                         .padding(horizontal = 20.dp, vertical = 20.dp),
@@ -315,10 +316,39 @@ fun HomeScreen(
                             .background(
                                 Brush.horizontalGradient(
                                     colors = listOf(
-                                        NavyDeep.copy(alpha = 0.94f),
-                                        NavyBackground.copy(alpha = 0.72f),
-                                        Color.Transparent,
+                                        NavyDeep.copy(alpha = 0.96f),
+                                        NavyBackground.copy(alpha = 0.76f),
+                                        NavyDeep.copy(alpha = 0.22f),
                                     )
+                                )
+                            ),
+                    )
+                    // Subtle dual 2D stadium floodlight glows (zero 3D)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.radialGradient(
+                                    colors = listOf(
+                                        GoldSoft.copy(alpha = 0.18f),
+                                        Color.Transparent,
+                                    ),
+                                    center = androidx.compose.ui.geometry.Offset(0f, 0f),
+                                    radius = 520f,
+                                )
+                            ),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.radialGradient(
+                                    colors = listOf(
+                                        Color(0xFFE02835).copy(alpha = 0.16f),
+                                        Color.Transparent,
+                                    ),
+                                    center = androidx.compose.ui.geometry.Offset(1200f, 80f),
+                                    radius = 560f,
                                 )
                             ),
                     )
@@ -669,11 +699,15 @@ private fun PrimaryMenuButton(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        color = RoyalBlue,
+        color = NavySurfaceElevated,
         shape = RoundedCornerShape(18.dp),
-        border = BorderStroke(1.dp, if (accent == GoldAccent) GoldAccent.copy(alpha = 0.65f) else RoyalBlueBright),
+        border = BorderStroke(
+            width = if (accent == GoldAccent) 1.2.dp else 1.dp,
+            color = if (accent == GoldAccent) GoldAccent.copy(alpha = 0.72f) else BorderSubtle.copy(alpha = 0.85f),
+        ),
+        shadowElevation = 4.dp,
         modifier = modifier
-            .height(92.dp)
+            .height(96.dp)
             .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
             .testTag(testTag),
@@ -682,18 +716,38 @@ private fun PrimaryMenuButton(
             verticalArrangement = Arrangement.SpaceBetween,
             modifier = Modifier
                 .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            if (accent == GoldAccent) GoldAccent.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.05f),
+                            Color.Transparent,
+                        )
+                    )
+                )
                 .padding(14.dp),
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = title,
-                tint = accent,
-                modifier = Modifier.size(26.dp),
-            )
+            Row(
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = title,
+                    tint = accent,
+                    modifier = Modifier.size(25.dp),
+                )
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                    contentDescription = null,
+                    tint = if (accent == GoldAccent) GoldAccent.copy(alpha = 0.8f) else TextMuted.copy(alpha = 0.65f),
+                    modifier = Modifier.size(16.dp),
+                )
+            }
             Column {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
                     color = TextWhite,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

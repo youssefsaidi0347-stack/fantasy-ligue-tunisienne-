@@ -48,6 +48,22 @@ interface PlayerDao {
     @Query(
         """
         UPDATE players
+        SET name = :name,
+            shortName = :shortName,
+            priceTnd = :priceTnd
+        WHERE id = :playerId
+        """
+    )
+    suspend fun updatePlayerNameAndPrice(
+        playerId: String,
+        name: String,
+        shortName: String,
+        priceTnd: Long,
+    )
+
+    @Query(
+        """
+        UPDATE players
         SET club = :club,
             clubCode = :clubCode,
             clubColorHex = :clubColorHex,

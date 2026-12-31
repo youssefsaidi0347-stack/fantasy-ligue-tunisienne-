@@ -130,6 +130,19 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "displayName", "matchweekNumber", "points", "validatedByAdmin", "updatedAt"]
+    },
+    "PlayerOverride": {
+      "title": "PlayerOverride",
+      "description": "Admin-managed official override for an existing player's full name, short name, and official price only. Preserves ID, club, position, and stats/points.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Full official player name (2-80 chars)." },
+        "shortName": { "type": "string", "description": "Short jersey display name (1-40 chars)." },
+        "priceTnd": { "type": "integer", "description": "Official player price in TND (2,000,000 to 12,000,000, step 500,000)." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedBy": { "type": "string", "description": "Technical Firebase Auth UID of the verified administrator (no email PII stored)." }
+      },
+      "required": ["name", "shortName", "priceTnd", "updatedAt", "updatedBy"]
     }
   },
   "firestore": {
@@ -160,6 +173,10 @@
     "/leaderboards/{matchweekId}/entries/{userId}": {
       "schema": { "$ref": "#/entities/LeaderboardEntry" },
       "description": "Global leaderboard entry per matchweek with tamper-proof official points."
+    },
+    "/player_overrides/{playerId}": {
+      "schema": { "$ref": "#/entities/PlayerOverride" },
+      "description": "Publicly readable, verified-admin-only writable overrides for player name and price only (delete forbidden)."
     }
   }
 }

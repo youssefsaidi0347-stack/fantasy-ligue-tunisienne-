@@ -247,6 +247,8 @@ class FantasyViewModel(application: Application) : AndroidViewModel(application)
     private val repository: FantasyRepository = LocalFantasyRepository(database)
     private val cloudSyncRepository: FantasyCloudSyncRepository =
         FantasyCloudSyncRepository.create(application, database)
+    private val playerOverridesRepository: com.example.data.remote.PlayerOverridesRepository =
+        com.example.data.remote.PlayerOverridesRepository.create(application)
 
     private var activeUserId: String? = null
     private val _isCloudSyncing = MutableStateFlow(false)
@@ -261,6 +263,7 @@ class FantasyViewModel(application: Application) : AndroidViewModel(application)
     private val _nowMillis = MutableStateFlow(System.currentTimeMillis())
     private val _remoteClubLocks = MutableStateFlow<RemoteClubLockConfig?>(null)
     private var clubLocksListener: com.google.firebase.firestore.ListenerRegistration? = null
+    private var playerOverridesListener: com.google.firebase.firestore.ListenerRegistration? = null
 
     private val _audioSettings = MutableStateFlow(AudioPreferences.load(application))
     val audioSettings: StateFlow<AudioSettings> = _audioSettings.asStateFlow()
@@ -436,6 +439,43 @@ class FantasyViewModel(application: Application) : AndroidViewModel(application)
             _remoteClubLocks.value = config
             repository.updateRemoteClubLockConfig(config)
         }
+        playerOverridesListener = playerOverridesRepository.observeOverrides(
+            onUpdate = { overrides ->
+                if (overrides.isNotEmpty()) {
+                    viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                        overrides.forEach { ov ->
+                            database.playerDao().updatePlayerNameAndPrice(
+                                playerId = ov.playerId,
+                                name = ov.name,
+                                shortName = ov.shortName,
+                                priceTnd = ov.priceTnd,
+                            )
+                        }
+                    }
+                }
+            },
+        )
+    }
+
+    suspend fun savePlayerOverrideAsAdmin(
+        playerId: String,
+        name: String,
+        shortName: String,
+        priceTnd: Long,
+    ): Result<com.example.data.remote.PlayerOverride> {
+        val result = playerOverridesRepository.saveOverrideAsAdmin(playerId, name, shortName, priceTnd)
+        result.onSuccess { saved ->
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                database.playerDao().updatePlayerNameAndPrice(
+                    playerId = saved.playerId,
+                    name = saved.name,
+                    shortName = saved.shortName,
+                    priceTnd = saved.priceTnd,
+                )
+            }
+            _toastEvents.tryEmit("Joueur mis à jour : ${saved.name}")
+        }
+        return result
     }
 
     private fun startClubLockTicker() {
@@ -450,6 +490,8 @@ class FantasyViewModel(application: Application) : AndroidViewModel(application)
     override fun onCleared() {
         clubLocksListener?.remove()
         clubLocksListener = null
+        playerOverridesListener?.remove()
+        playerOverridesListener = null
         super.onCleared()
     }
 

@@ -60,6 +60,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.model.BudgetFormatter
 import com.example.data.model.Formation
 import com.example.data.model.Position
@@ -438,106 +439,132 @@ fun MyTeamScreen(
             )
         }
 
-        // Bench (4 substitutes)
+        // Bench (4 substitutes) inside an elevated 2D dugout tray
         item {
-            Text(
-                text = "REMPLAÇANTS (${state.bench.size})",
-                style = MaterialTheme.typography.labelMedium,
-                color = GoldAccent,
-                modifier = Modifier.testTag("bench_section_header"),
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                val isWideBench = maxWidth >= 600.dp
-                val benchJerseyW = if (isWideBench) 58.dp else 48.dp
-                val benchJerseyH = if (isWideBench) 68.dp else 58.dp
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+            SurfaceCard(
+                color = NavyDeep.copy(alpha = 0.92f),
+                borderColor = GoldAccent.copy(alpha = 0.42f),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("bench_row"),
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    state.bench.forEach { sp ->
-                        val isSelected = sp.player.id == state.swapPendingPlayerId
-                        val isLocked = state.isClubLocked(sp.player.clubCode)
-                        Surface(
-                            color = if (isSelected) GoldAccent.copy(alpha = 0.2f) else NavySurface,
-                            shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(
-                                width = if (isSelected || isLocked) 1.5.dp else 1.dp,
-                                color = when {
-                                    isSelected -> GoldAccent
-                                    isLocked -> ErrorRed.copy(alpha = 0.7f)
-                                    else -> BorderSubtle
-                                },
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "REMPLAÇANTS (${state.bench.size})",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 0.8.sp,
                             ),
+                            color = GoldAccent,
+                            modifier = Modifier.testTag("bench_section_header"),
+                        )
+                        Text(
+                            text = "1G • 3 CHAMP",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextMuted,
+                        )
+                    }
+                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                        val isWideBench = maxWidth >= 600.dp
+                        val benchJerseyW = if (isWideBench) 58.dp else 48.dp
+                        val benchJerseyH = if (isWideBench) 68.dp else 58.dp
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                             modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(14.dp))
-                                .clickable {
-                                    if (state.swapPendingPlayerId != null) {
-                                        onSwapPlayerTap(sp.player.id)
-                                    } else {
-                                        inspectedPlayer = sp
-                                    }
-                                }
-                                .padding(vertical = 8.dp, horizontal = 3.dp)
-                                .testTag("bench_player_${sp.player.id}"),
+                                .fillMaxWidth()
+                                .testTag("bench_row"),
                         ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(0.dp),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Box(
-                                    contentAlignment = Alignment.Center,
+                            state.bench.forEach { sp ->
+                                val isSelected = sp.player.id == state.swapPendingPlayerId
+                                val isLocked = state.isClubLocked(sp.player.clubCode)
+                                Surface(
+                                    color = if (isSelected) GoldAccent.copy(alpha = 0.2f) else NavySurface,
+                                    shape = RoundedCornerShape(14.dp),
+                                    border = BorderStroke(
+                                        width = if (isSelected || isLocked) 1.5.dp else 1.dp,
+                                        color = when {
+                                            isSelected -> GoldAccent
+                                            isLocked -> ErrorRed.copy(alpha = 0.7f)
+                                            else -> BorderSubtle.copy(alpha = 0.85f)
+                                        },
+                                    ),
                                     modifier = Modifier
-                                        .width(benchJerseyW)
-                                        .height(benchJerseyH),
-                                ) {
-                                    ClubKitJerseyImage(
-                                        clubCode = sp.player.clubCode,
-                                        fallbackColorHex = sp.player.clubColorHex,
-                                        highlightGold = isSelected,
-                                        contentDescription = "Maillot ${sp.player.club}",
-                                        modifier = Modifier
-                                            .widthIn(max = benchJerseyW)
-                                            .heightIn(max = benchJerseyH)
-                                            .aspectRatio(48f / 58f)
-                                            .testTag("bench_jersey_${sp.player.id}"),
-                                    )
-                                    if (isLocked) {
-                                        Surface(
-                                            color = ErrorRed,
-                                            shape = RoundedCornerShape(999.dp),
-                                            modifier = Modifier
-                                                .align(Alignment.TopStart)
-                                                .size(16.dp)
-                                                .testTag("bench_lock_${sp.player.id}"),
-                                        ) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.Lock,
-                                                    contentDescription = "${sp.player.clubCode} verrouillé",
-                                                    tint = TextWhite,
-                                                    modifier = Modifier.size(9.dp),
-                                                )
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .clickable {
+                                            if (state.swapPendingPlayerId != null) {
+                                                onSwapPlayerTap(sp.player.id)
+                                            } else {
+                                                inspectedPlayer = sp
                                             }
                                         }
+                                        .padding(vertical = 8.dp, horizontal = 3.dp)
+                                        .testTag("bench_player_${sp.player.id}"),
+                                ) {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(0.dp),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .width(benchJerseyW)
+                                                .height(benchJerseyH),
+                                        ) {
+                                            ClubKitJerseyImage(
+                                                clubCode = sp.player.clubCode,
+                                                fallbackColorHex = sp.player.clubColorHex,
+                                                highlightGold = isSelected,
+                                                contentDescription = "Maillot ${sp.player.club}",
+                                                modifier = Modifier
+                                                    .widthIn(max = benchJerseyW)
+                                                    .heightIn(max = benchJerseyH)
+                                                    .aspectRatio(48f / 58f)
+                                                    .testTag("bench_jersey_${sp.player.id}"),
+                                            )
+                                            if (isLocked) {
+                                                Surface(
+                                                    color = ErrorRed,
+                                                    shape = RoundedCornerShape(999.dp),
+                                                    modifier = Modifier
+                                                        .align(Alignment.TopStart)
+                                                        .size(16.dp)
+                                                        .testTag("bench_lock_${sp.player.id}"),
+                                                ) {
+                                                    Box(contentAlignment = Alignment.Center) {
+                                                        Icon(
+                                                            imageVector = Icons.Rounded.Lock,
+                                                            contentDescription = "${sp.player.clubCode} verrouillé",
+                                                            tint = TextWhite,
+                                                            modifier = Modifier.size(9.dp),
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        Spacer(modifier = Modifier.height(5.dp))
+                                        Text(
+                                            text = sp.player.shortName,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = if (isLocked) TextMuted else TextWhite,
+                                            textAlign = TextAlign.Center,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                        Spacer(modifier = Modifier.height(3.dp))
+                                        PositionBadge(position = Position.fromName(sp.player.position))
                                     }
                                 }
-                                Spacer(modifier = Modifier.height(5.dp))
-                                Text(
-                                    text = sp.player.shortName,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = if (isLocked) TextMuted else TextWhite,
-                                    textAlign = TextAlign.Center,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                                Spacer(modifier = Modifier.height(3.dp))
-                                PositionBadge(position = Position.fromName(sp.player.position))
                             }
                         }
                     }

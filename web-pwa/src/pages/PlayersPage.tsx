@@ -10,6 +10,7 @@ import {
   POSITION_LABELS,
 } from '../utils/format';
 import { ClubLogo } from '../components/ClubLogo';
+import { ClubJersey } from '../components/ClubJersey';
 
 interface PlayersPageProps {
   clubs: Club[];
@@ -66,19 +67,19 @@ export function PlayersPage({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
+      <div className="card card-gold" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-          <div>
-            <h1 className="font-display" style={{ fontSize: '1.6rem', fontWeight: 900, lineHeight: 1 }}>
+          <div style={{ minWidth: 0 }}>
+            <h1 className="font-display" style={{ fontSize: '1.75rem', fontWeight: 900, lineHeight: 1 }}>
               MERCATO & JOUEURS <span style={{ color: 'var(--gold)' }}>({filtered.length})</span>
             </h1>
-            <div style={{ fontSize: '0.73rem', color: 'var(--text-muted)', marginTop: 2 }}>
+            <div style={{ fontSize: '0.73rem', color: 'var(--text-muted)', marginTop: 3 }}>
               16 clubs officiels • Max {MAX_PLAYERS_PER_CLUB} joueurs/club • Prix officiels fixes
             </div>
           </div>
           <select
             className="input"
-            style={{ width: 'auto', minHeight: 38, padding: '6px 10px', fontSize: '0.8rem' }}
+            style={{ width: 'auto', minHeight: 40, padding: '6px 10px', fontSize: '0.8rem' }}
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
           >
@@ -138,7 +139,7 @@ export function PlayersPage({
         </div>
       </div>
 
-      {/* Trading-Card Responsive Grid */}
+      {/* High-End Flat 2D Broadcast Player Cards Grid */}
       <div className="grid-cards">
         {filtered.map((p) => {
           const inTeam = teamIds.has(p.id);
@@ -146,106 +147,144 @@ export function PlayersPage({
           const clubFull = !inTeam && clubCount >= MAX_PLAYERS_PER_CLUB;
           const posColor = POSITION_COLORS[p.position];
           return (
-            <div
+            <article
               key={p.id}
-              className="card"
-              style={{
-                padding: '12px 12px 12px 14px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 12,
-                borderLeft: `4px solid ${posColor}`,
-                borderColor: inTeam ? 'rgba(240,194,75,0.68)' : undefined,
-                boxShadow: inTeam
-                  ? 'inset 0 1px 0 rgba(255,255,255,0.1), 0 0 18px rgba(240,194,75,0.16)'
-                  : undefined,
-              }}
+              className={`player-card-2d ${inTeam ? 'in-team' : ''}`}
+              style={{ borderLeft: `4px solid ${posColor}` }}
             >
-              <ClubLogo clubCode={p.clubCode} color={p.clubColor} size={44} alt={p.club} />
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                  <span style={{ fontWeight: 800, fontSize: '0.92rem' }}>{p.name}</span>
-                  {inTeam && (
-                    <span
-                      style={{
-                        fontSize: '0.6rem',
-                        fontWeight: 900,
-                        padding: '2px 6px',
-                        borderRadius: 999,
-                        background: 'var(--gold)',
-                        color: '#0b162a',
-                      }}
-                    >
-                      TITU/BANC
-                    </span>
-                  )}
-                  {clubFull && (
-                    <span
-                      style={{
-                        fontSize: '0.58rem',
-                        fontWeight: 800,
-                        padding: '2px 6px',
-                        borderRadius: 999,
-                        background: 'rgba(239,90,90,0.2)',
-                        border: '1px solid rgba(239,90,90,0.55)',
-                        color: '#FF9A9A',
-                      }}
-                    >
-                      MAX {clubCount}/{MAX_PLAYERS_PER_CLUB}
-                    </span>
-                  )}
-                </div>
-                <div style={{ fontSize: '0.73rem', color: 'var(--text-muted)', display: 'flex', gap: 6, alignItems: 'center', marginTop: 2 }}>
-                  <span
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                {/* Club Jersey Showcase Stage with micro Club Crest */}
+                <div className="player-card-jersey-stage">
+                  <ClubJersey clubCode={p.clubCode} color={p.clubColor} alt={p.club} variant="pitch" />
+                  <div
                     style={{
-                      color: posColor,
-                      fontWeight: 800,
-                      fontSize: '0.68rem',
-                      padding: '1px 6px',
-                      borderRadius: 5,
-                      background: `${posColor}1F`,
+                      position: 'absolute',
+                      bottom: -4,
+                      right: -4,
+                      borderRadius: '50%',
+                      border: '1.5px solid #091529',
+                      background: '#fff',
+                      display: 'flex',
                     }}
                   >
-                    {POSITION_LABELS[p.position]}
-                  </span>
-                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {p.club}
-                  </span>
+                    <ClubLogo clubCode={p.clubCode} color={p.clubColor} size={20} alt={p.club} />
+                  </div>
                 </div>
-                <div style={{ display: 'flex', gap: 8, marginTop: 5, fontSize: '0.68rem', color: 'var(--text-subtle)', fontWeight: 600 }}>
-                  <span>Pts <strong style={{ color: '#fff' }}>{p.fantasyPoints ?? '—'}</strong></span>
-                  <span>B <strong style={{ color: '#fff' }}>{p.goals ?? '—'}</strong></span>
-                  <span>P <strong style={{ color: '#fff' }}>{p.assists ?? '—'}</strong></span>
-                  <span>CJ <strong style={{ color: 'var(--warning)' }}>{p.yellowCards ?? '—'}</strong></span>
+
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <span style={{ fontWeight: 800, fontSize: '0.96rem', lineHeight: 1.2 }}>{p.name}</span>
+                    {inTeam && (
+                      <span
+                        style={{
+                          fontSize: '0.57rem',
+                          fontWeight: 900,
+                          padding: '2px 6px',
+                          borderRadius: 999,
+                          background: 'var(--gold)',
+                          color: '#091529',
+                          letterSpacing: '0.04em',
+                        }}
+                      >
+                        TITU/BANC
+                      </span>
+                    )}
+                    {clubFull && (
+                      <span
+                        style={{
+                          fontSize: '0.57rem',
+                          fontWeight: 800,
+                          padding: '2px 6px',
+                          borderRadius: 999,
+                          background: 'rgba(255,91,98,0.2)',
+                          border: '1px solid rgba(255,91,98,0.55)',
+                          color: '#FF9AA0',
+                        }}
+                      >
+                        MAX {clubCount}/{MAX_PLAYERS_PER_CLUB}
+                      </span>
+                    )}
+                  </div>
+
+                  <div style={{ fontSize: '0.73rem', color: 'var(--text-muted)', display: 'flex', gap: 6, alignItems: 'center', marginTop: 4 }}>
+                    <span
+                      style={{
+                        color: posColor,
+                        fontWeight: 800,
+                        fontSize: '0.66rem',
+                        padding: '1px 7px',
+                        borderRadius: 6,
+                        background: `${posColor}22`,
+                        border: `1px solid ${posColor}55`,
+                      }}
+                    >
+                      {POSITION_LABELS[p.position]}
+                    </span>
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {p.club}
+                    </span>
+                  </div>
                 </div>
-              </div>
-              <div style={{ textAlign: 'right', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 5 }}>
-                <span className="font-display" style={{ fontWeight: 900, color: 'var(--gold)', fontSize: '1.15rem', lineHeight: 1 }}>
-                  {formatTndShort(p.priceTnd)}
-                </span>
-                <span
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 4,
-                    fontSize: '0.62rem',
-                    fontWeight: 700,
-                    color: 'var(--text-subtle)',
-                  }}
-                >
-                  <Lock size={11} /> Prix fixe
-                </span>
-                {inTeam && (
-                  <button
-                    className="btn btn-gold"
-                    style={{ minHeight: 32, padding: '4px 9px', fontSize: '0.68rem', marginTop: 2 }}
-                    onClick={() => onReplacePlayer(p.id)}
+
+                {/* Price Pill */}
+                <div style={{ textAlign: 'right', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4, flexShrink: 0 }}>
+                  <div
+                    style={{
+                      padding: '4px 9px',
+                      borderRadius: 10,
+                      background: 'rgba(242,201,76,0.14)',
+                      border: '1px solid rgba(242,201,76,0.45)',
+                    }}
                   >
-                    <ArrowLeftRight size={12} /> Replace Player
-                  </button>
-                )}
+                    <span className="font-display" style={{ fontWeight: 900, color: 'var(--gold-soft)', fontSize: '1.16rem', lineHeight: 1 }}>
+                      {formatTndShort(p.priceTnd)}
+                    </span>
+                  </div>
+                  <span
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 3,
+                      fontSize: '0.6rem',
+                      fontWeight: 700,
+                      color: 'var(--text-subtle)',
+                    }}
+                  >
+                    <Lock size={10} /> Prix fixe
+                  </span>
+                </div>
               </div>
-            </div>
+
+              {/* Clean 4-column Broadcast Stat Strip */}
+              <div className="player-card-stats-bar">
+                <div className="player-stat-cell">
+                  <div className="player-stat-cell-label">PTS</div>
+                  <div className="player-stat-cell-val" style={{ color: 'var(--gold-soft)' }}>{p.fantasyPoints ?? '—'}</div>
+                </div>
+                <div className="player-stat-cell">
+                  <div className="player-stat-cell-label">Buts</div>
+                  <div className="player-stat-cell-val">{p.goals ?? '—'}</div>
+                </div>
+                <div className="player-stat-cell">
+                  <div className="player-stat-cell-label">Passes</div>
+                  <div className="player-stat-cell-val">{p.assists ?? '—'}</div>
+                </div>
+                <div className="player-stat-cell">
+                  <div className="player-stat-cell-label">CJ</div>
+                  <div className="player-stat-cell-val" style={{ color: 'var(--warning)' }}>{p.yellowCards ?? '—'}</div>
+                </div>
+              </div>
+
+              {inTeam && (
+                <button
+                  className="btn btn-gold"
+                  style={{ minHeight: 38, padding: '6px 12px', fontSize: '0.76rem', width: '100%' }}
+                  onClick={() => onReplacePlayer(p.id)}
+                >
+                  <ArrowLeftRight size={14} /> Replace Player
+                </button>
+              )}
+            </article>
           );
         })}
       </div>

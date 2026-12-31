@@ -147,6 +147,35 @@ fun AdminVersionConfigSheet(
                 }
             }
 
+            Surface(
+                color = if (currentConfig == null) {
+                    com.example.ui.theme.WarningAmber.copy(alpha = 0.14f)
+                } else {
+                    SuccessGreen.copy(alpha = 0.12f)
+                },
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(
+                    1.dp,
+                    if (currentConfig == null) {
+                        com.example.ui.theme.WarningAmber.copy(alpha = 0.55f)
+                    } else {
+                        SuccessGreen.copy(alpha = 0.45f)
+                    },
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = if (currentConfig == null) {
+                        "Statut Firestore : document /app_config/version absent. Tant qu'il n'est pas publié avec une version minimale supérieure à la version installée (v${BuildConfig.VERSION_NAME}, code ${BuildConfig.VERSION_CODE}), l'écran de mise à jour obligatoire ne s'affiche pas."
+                    } else {
+                        "Statut Firestore : /app_config/version actif — min. v${currentConfig.minSupportedVersion} (code ${currentConfig.minSupportedVersionCode}), dernière v${currentConfig.latestVersion} (code ${currentConfig.latestVersionCode}), forcer : ${if (currentConfig.forceUpdate) "OUI" else "NON"}."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (currentConfig == null) com.example.ui.theme.GoldSoft else SuccessGreen,
+                    modifier = Modifier.padding(12.dp),
+                )
+            }
+
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 OutlinedTextField(
                     value = latestVersion,

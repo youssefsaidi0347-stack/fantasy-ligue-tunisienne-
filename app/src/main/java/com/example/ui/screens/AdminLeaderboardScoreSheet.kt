@@ -35,11 +35,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.leaderboard.GlobalLeaderboardRules
 
-private val SheetBg = Color(0xFF121216)
-private val SheetRed = Color(0xFFE1262C)
-private val SheetGold = Color(0xFFF0C24B)
-private val SheetText = Color(0xFFF8F8FA)
-private val SheetMuted = Color(0xFFA0A0AD)
+private val SheetBg = Color(0xFF0E1E38)
+private val SheetRed = Color(0xFFE02835)
+private val SheetGold = Color(0xFFF2C94C)
+private val SheetText = Color(0xFFF5F8FC)
+private val SheetMuted = Color(0xFFB8CAE4)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

@@ -113,7 +113,18 @@ export function evaluateVersionGate(
   return { status: 'up-to-date', config: fetchResult.config };
 }
 
-function parseVersionDoc(data: Record<string, unknown> | undefined): AppVersionConfig | null {
+function parseVersionCode(raw: unknown, fallback: number): number {
+  let num: number | null = null;
+  if (typeof raw === 'number' && Number.isFinite(raw)) {
+    num = Math.round(raw);
+  } else if (typeof raw === 'string' && /^\d+$/.test(raw.trim())) {
+    num = Number.parseInt(raw.trim(), 10);
+  }
+  const safe = num !== null && Number.isFinite(num) ? num : fallback;
+  return Math.max(1, Math.min(1_000_000, safe));
+}
+
+export function parseVersionDoc(data: Record<string, unknown> | undefined): AppVersionConfig | null {
   if (!data) return null;
   const latestVersion =
     typeof data.latestVersion === 'string' && data.latestVersion.trim()
@@ -123,14 +134,8 @@ function parseVersionDoc(data: Record<string, unknown> | undefined): AppVersionC
     typeof data.minSupportedVersion === 'string' && data.minSupportedVersion.trim()
       ? data.minSupportedVersion.trim()
       : latestVersion;
-  const latestVersionCode =
-    typeof data.latestVersionCode === 'number' && Number.isFinite(data.latestVersionCode)
-      ? Math.max(1, Math.min(1_000_000, Math.round(data.latestVersionCode)))
-      : APP_VERSION_CODE;
-  const minSupportedVersionCode =
-    typeof data.minSupportedVersionCode === 'number' && Number.isFinite(data.minSupportedVersionCode)
-      ? Math.max(1, Math.min(1_000_000, Math.round(data.minSupportedVersionCode)))
-      : 1;
+  const latestVersionCode = parseVersionCode(data.latestVersionCode, APP_VERSION_CODE);
+  const minSupportedVersionCode = parseVersionCode(data.minSupportedVersionCode, 1);
   const rawAndroidUrl =
     typeof data.androidUpdateUrl === 'string' ? data.androidUpdateUrl.trim() : '';
   const rawWebUrl = typeof data.webUpdateUrl === 'string' ? data.webUpdateUrl.trim() : '';

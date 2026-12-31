@@ -35,7 +35,12 @@ import {
   normalizeFormation,
   reconcileFormationLineup,
 } from './utils/formations';
-import { enforceOfficialPrices, getOfficialPlayerPrice } from './data/officialPrices';
+import {
+  enforceOfficialPrices,
+  getOfficialPlayerPrice,
+  mergeRemoteOfficialPriceOverride,
+  setRemoteOfficialPriceOverrides,
+} from './data/officialPrices';
 import { storage } from './services/storage';
 import {
   handleRedirectSignInResult,
@@ -84,6 +89,12 @@ import {
   VersionCheckGateScreen,
 } from './components/MandatoryUpdateScreen';
 import { AdminVersionModal } from './components/AdminVersionModal';
+import { AdminPlayersModal } from './components/AdminPlayersModal';
+import {
+  applyPlayerOverrides,
+  subscribePlayerOverrides,
+  type PlayerOverride,
+} from './services/playerOverridesService';
 import { InstallAppModal } from './components/InstallAppModal';
 import { getInstallSubtitle, usePwaInstall } from './services/installPrompt';
 import {
@@ -179,6 +190,7 @@ export default function App() {
   const [versionGate, setVersionGate] = useState<VersionGateState>({ status: 'checking' });
   const [checkingVersion, setCheckingVersion] = useState(true);
   const [showAdminVersionModal, setShowAdminVersionModal] = useState(false);
+  const [showAdminPlayersModal, setShowAdminPlayersModal] = useState(false);
   const [nowMillis, setNowMillis] = useState(() => Date.now());
   const [remoteClubLocks, setRemoteClubLocks] = useState<RemoteClubLockConfig | null>(null);
 
@@ -194,7 +206,10 @@ export default function App() {
     setCheckingVersion(true);
     try {
       const fetchResult = await fetchVersionFromServer();
-      setVersionGate(evaluateVersionGate(fetchResult));
+      const evaluated = evaluateVersionGate(fetchResult);
+      setVersionGate((prev) =>
+        evaluated.status === 'error' && prev.status === 'update-required' ? prev : evaluated
+      );
     } finally {
       setCheckingVersion(false);
     }
@@ -280,6 +295,16 @@ export default function App() {
   useEffect(() => {
     if (versionGate.status !== 'up-to-date') return;
     return subscribeClubLocks(setRemoteClubLocks);
+  }, [versionGate.status]);
+
+  useEffect(() => {
+    if (versionGate.status !== 'up-to-date') return;
+    return subscribePlayerOverrides((overrides) => {
+      const priceMap = new Map<string, number>();
+      overrides.forEach((ov, id) => priceMap.set(id, ov.priceTnd));
+      setRemoteOfficialPriceOverrides(priceMap);
+      setPlayers((prev) => applyPlayerOverrides(prev, overrides));
+    });
   }, [versionGate.status]);
 
   // Firebase Auth listener ONLY starts after server version check passes (no pre-check login!)
@@ -1147,6 +1172,7 @@ export default function App() {
           cloudSyncStatus={cloudSyncing ? 'Synchronisation…' : cloudSyncStatus}
           isAdmin={isAdminEmail(authUser.email)}
           onOpenVersionAdmin={() => setShowAdminVersionModal(true)}
+          onOpenPlayersAdmin={() => setShowAdminPlayersModal(true)}
           onInstallClick={!isInstalled ? () => void handleInstall() : undefined}
           onSignOut={() => void signOutFromGoogle()}
           onClose={() => setShowSettings(false)}
@@ -1173,6 +1199,19 @@ export default function App() {
             showToast('Configuration de mise à jour publiée.');
           }}
           onClose={() => setShowAdminVersionModal(false)}
+        />
+      )}
+
+      {showAdminPlayersModal && isAdminEmail(authUser.email) && (
+        <AdminPlayersModal
+          players={players}
+          onSaved={(saved: PlayerOverride) => {
+            const single = new Map<string, PlayerOverride>([[saved.playerId, saved]]);
+            mergeRemoteOfficialPriceOverride(saved.playerId, saved.priceTnd);
+            setPlayers((prev) => applyPlayerOverrides(prev, single));
+            showToast(`Joueur mis à jour : ${saved.name}`);
+          }}
+          onClose={() => setShowAdminPlayersModal(false)}
         />
       )}
 

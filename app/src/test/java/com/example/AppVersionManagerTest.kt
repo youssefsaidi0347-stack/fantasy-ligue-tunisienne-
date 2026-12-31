@@ -126,4 +126,67 @@ class AppVersionManagerTest {
         val custom = "https://github.com/youssefsaidi0347-stack/fantasy-ligue-tunisienne-/releases/tag/v1.1.0"
         assertEquals(custom, AppVersionManager.resolveAndroidUpdateUrl(AppVersionConfig(androidUpdateUrl = custom)))
     }
+
+    @Test
+    fun parseConfigHandlesNumericStringsAndTriggersUpdateForOlderVersion() {
+        val rawFirestoreMap = mapOf<String, Any?>(
+            "latestVersion" to "2.0.0",
+            "minSupportedVersion" to "1.5.0",
+            "latestVersionCode" to "3",
+            "minSupportedVersionCode" to "2",
+            "androidUpdateUrl" to "",
+            "webUpdateUrl" to "",
+            "forceUpdate" to false,
+        )
+        val parsed = AppVersionManager.parseConfig(rawFirestoreMap)
+        assertEquals(3, parsed?.latestVersionCode)
+        assertEquals(2, parsed?.minSupportedVersionCode)
+        assertEquals(OFFICIAL_ANDROID_UPDATE_URL, parsed?.androidUpdateUrl)
+
+        // Older installed version (1.0 / 1) -> UpdateRequired
+        val oldGate = AppVersionManager.evaluateGate(
+            fetchResult = VersionFetchResult.Loaded(parsed),
+            currentVersionName = "1.0",
+            currentVersionCode = 1,
+        )
+        assertTrue(oldGate is VersionGateState.UpdateRequired)
+
+        // Recent version (1.5.0 / 2) -> UpToDate
+        val recentGate = AppVersionManager.evaluateGate(
+            fetchResult = VersionFetchResult.Loaded(parsed),
+            currentVersionName = "1.5.0",
+            currentVersionCode = 2,
+        )
+        assertTrue(recentGate is VersionGateState.UpToDate)
+    }
+
+    @Test
+    fun liveFirestoreDocumentPayloadAllowsCurrentAndBlocksOlderVersion() {
+        val livePayload = mapOf<String, Any?>(
+            "minSupportedVersion" to "1.0.0",
+            "minSupportedVersionCode" to "1",
+        )
+        val parsed = AppVersionManager.parseConfig(livePayload)
+        assertEquals("1.0.0", parsed?.minSupportedVersion)
+        assertEquals(1, parsed?.minSupportedVersionCode)
+        assertEquals(OFFICIAL_ANDROID_UPDATE_URL, parsed?.androidUpdateUrl)
+        assertFalse(parsed?.forceUpdate ?: true)
+
+        // Installed Android app (v1.0 / code 1) -> UpToDate with non-null config
+        val currentGate = AppVersionManager.evaluateGate(
+            fetchResult = VersionFetchResult.Loaded(parsed),
+            currentVersionName = "1.0",
+            currentVersionCode = 1,
+        )
+        assertTrue(currentGate is VersionGateState.UpToDate)
+        assertEquals("1.0.0", (currentGate as VersionGateState.UpToDate).config?.minSupportedVersion)
+
+        // Older Android app (v0.9.0 / code 1) -> UpdateRequired
+        val olderGate = AppVersionManager.evaluateGate(
+            fetchResult = VersionFetchResult.Loaded(parsed),
+            currentVersionName = "0.9.0",
+            currentVersionCode = 1,
+        )
+        assertTrue(olderGate is VersionGateState.UpdateRequired)
+    }
 }

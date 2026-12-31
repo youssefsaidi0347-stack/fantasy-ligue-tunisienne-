@@ -449,5 +449,31 @@ service cloud.firestore {
         allow delete: if isValidMatchweekId(matchweekId) && isValidId(userId) && isAdmin();
       }
     }
+
+    function isValidPlayerOverrideId(id) {
+      return id is string && id.size() >= 8 && id.size() <= 40 &&
+        id.matches('^[a-z]{2,5}_(gk|def|mid|fwd)_[0-9]{2}$');
+    }
+
+    function isValidPlayerOverride(data) {
+      return data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+        data.shortName is string && data.shortName.size() >= 1 && data.shortName.size() <= 40 &&
+        data.priceTnd is int && data.priceTnd >= 2000000 && data.priceTnd <= 12000000 &&
+        (data.priceTnd % 500000 == 0) &&
+        data.updatedBy is string && data.updatedBy == request.auth.uid &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    // 9. Official player name & price overrides (public read; verified admin-only write; no delete)
+    match /player_overrides/{playerId} {
+      allow get, list: if true;
+
+      allow create, update: if isValidPlayerOverrideId(playerId) && isAdmin() &&
+        incoming().keys().hasAll(['name', 'shortName', 'priceTnd', 'updatedAt', 'updatedBy']) &&
+        incoming().keys().hasOnly(['name', 'shortName', 'priceTnd', 'updatedAt', 'updatedBy']) &&
+        isValidPlayerOverride(incoming());
+
+      allow delete: if false;
+    }
   }
 }

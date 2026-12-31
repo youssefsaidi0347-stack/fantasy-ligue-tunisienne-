@@ -81,6 +81,7 @@ import com.example.R
 import com.example.audio.MusicPlaybackState
 import com.example.auth.authStateFlow
 import com.example.data.model.MatchweeksTab
+import com.example.ui.components.AdminPlayersSheet
 import com.example.ui.components.AdminVersionConfigSheet
 import com.example.ui.components.ReminderSettingsSheet
 import com.example.ui.components.SettingsSheet
@@ -158,7 +159,15 @@ fun FantasyApp() {
         coroutineScope.launch {
             try {
                 val fetchResult = AppVersionManager.fetchVersionFromServer(context.applicationContext)
-                gateState = AppVersionManager.evaluateGate(fetchResult)
+                val evaluated = AppVersionManager.evaluateGate(fetchResult)
+                gateState = if (
+                    evaluated is VersionGateState.VerificationError &&
+                    gateState is VersionGateState.UpdateRequired
+                ) {
+                    gateState
+                } else {
+                    evaluated
+                }
             } finally {
                 isCheckingVersion = false
             }
@@ -271,6 +280,7 @@ private fun AuthenticatedFantasyApp(
     var showReminderSheet by remember { mutableStateOf(false) }
     var showSettingsSheet by remember { mutableStateOf(false) }
     var showAdminVersionSheet by remember { mutableStateOf(false) }
+    var showAdminPlayersSheet by remember { mutableStateOf(false) }
 
     val appContext = LocalContext.current.applicationContext
     LaunchedEffect(currentUser.uid) {
@@ -705,6 +715,7 @@ private fun AuthenticatedFantasyApp(
             cloudSyncStatus = cloudSyncStatus,
             isAdmin = AppVersionManager.isAdminEmail(currentUser.email),
             onOpenVersionAdmin = { showAdminVersionSheet = true },
+            onOpenPlayersAdmin = { showAdminPlayersSheet = true },
             onSignOut = viewModel::signOut,
             onDismiss = { showSettingsSheet = false },
         )
@@ -720,6 +731,14 @@ private fun AuthenticatedFantasyApp(
                 }
             },
             onDismiss = { showAdminVersionSheet = false },
+        )
+    }
+
+    if (showAdminPlayersSheet && AppVersionManager.isAdminEmail(currentUser.email)) {
+        AdminPlayersSheet(
+            players = state.allPlayers,
+            onSaveOverride = viewModel::savePlayerOverrideAsAdmin,
+            onDismiss = { showAdminPlayersSheet = false },
         )
     }
 }

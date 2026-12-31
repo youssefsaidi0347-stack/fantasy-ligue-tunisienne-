@@ -33,6 +33,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -169,6 +170,17 @@ fun TransfersScreen(
                         modifier = Modifier.weight(0.75f),
                     )
                 }
+
+                val budgetFraction = (state.budgetRemainingTnd.toFloat() / state.budgetTotalTnd.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
+                LinearProgressIndicator(
+                    progress = { budgetFraction },
+                    color = if (budgetFraction < 0.1f) ErrorRed else GoldAccent,
+                    trackColor = NavyDeep,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(3.dp)),
+                )
 
                 if (state.clubDisplayCounts.isNotEmpty()) {
                     LazyRow(

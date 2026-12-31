@@ -134,16 +134,23 @@ object AppVersionManager {
     private fun firestore(context: Context): FirebaseFirestore =
         FirebaseFirestore.getInstance(context.getString(R.string.firestore_database_id))
 
-    private fun parseConfig(data: Map<String, Any?>?): AppVersionConfig? {
+    internal fun parseVersionCode(raw: Any?, fallback: Int): Int {
+        val parsed = when (raw) {
+            is Number -> raw.toInt()
+            is String -> raw.trim().toIntOrNull()
+            else -> null
+        } ?: fallback
+        return parsed.coerceIn(1, 1_000_000)
+    }
+
+    internal fun parseConfig(data: Map<String, Any?>?): AppVersionConfig? {
         if (data == null) return null
         val latestVersion = (data["latestVersion"] as? String)?.trim()?.takeIf { it.isNotEmpty() }
             ?: BuildConfig.VERSION_NAME
         val minSupportedVersion = (data["minSupportedVersion"] as? String)?.trim()?.takeIf { it.isNotEmpty() }
             ?: latestVersion
-        val latestCode = ((data["latestVersionCode"] as? Number)?.toInt() ?: BuildConfig.VERSION_CODE)
-            .coerceIn(1, 1_000_000)
-        val minCode = ((data["minSupportedVersionCode"] as? Number)?.toInt() ?: 1)
-            .coerceIn(1, 1_000_000)
+        val latestCode = parseVersionCode(data["latestVersionCode"], BuildConfig.VERSION_CODE)
+        val minCode = parseVersionCode(data["minSupportedVersionCode"], 1)
         val androidUrl = (data["androidUpdateUrl"] as? String)?.trim().orEmpty()
         val webUrl = (data["webUpdateUrl"] as? String)?.trim().orEmpty()
         val forceUpdate = (data["forceUpdate"] as? Boolean) ?: false

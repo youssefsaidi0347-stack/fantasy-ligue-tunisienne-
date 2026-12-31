@@ -91,10 +91,10 @@ export function TransfersPage({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <div className="card card-gold" style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
           <div>
-            <h1 className="font-display" style={{ fontSize: '1.65rem', fontWeight: 900, lineHeight: 1 }}>
+            <h1 className="font-display" style={{ fontSize: '1.72rem', fontWeight: 900, lineHeight: 1 }}>
               MARCHÉ DES <span style={{ color: 'var(--gold)' }}>TRANSFERTS</span>
             </h1>
             <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: 3 }}>
@@ -102,8 +102,8 @@ export function TransfersPage({
             </div>
           </div>
           <div className="stat-tile" style={{ padding: '7px 12px', textAlign: 'right' }}>
-            <div style={{ fontSize: '0.62rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Banque</div>
-            <div className="font-display" style={{ fontWeight: 900, color: 'var(--success)', fontSize: '1.2rem', lineHeight: 1.1 }}>
+            <div style={{ fontSize: '0.62rem', color: 'var(--text-subtle)', textTransform: 'uppercase', fontWeight: 700 }}>Banque</div>
+            <div className="font-display" style={{ fontWeight: 900, color: 'var(--success)', fontSize: '1.28rem', lineHeight: 1.1 }}>
               {formatTndShort(remainingBudget)}
             </div>
           </div>
@@ -112,11 +112,11 @@ export function TransfersPage({
           <div className="budget-fill" style={{ width: `${usedPct}%` }} />
         </div>
         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.68rem', color: 'var(--text-subtle)' }}>
-          <span>Utilisé : {formatTndShort(TOTAL_BUDGET_TND - remainingBudget)}</span>
-          <span>Budget max : {formatTndShort(TOTAL_BUDGET_TND)}</span>
+          <span>Utilisé : <strong style={{ color: 'var(--text-muted)' }}>{formatTndShort(TOTAL_BUDGET_TND - remainingBudget)}</strong></span>
+          <span>Budget max : <strong style={{ color: 'var(--gold-soft)' }}>{formatTndShort(TOTAL_BUDGET_TND)}</strong></span>
         </div>
 
-        {/* Squad club quota pills */}
+        {/* Squad club quota pills with visual dots */}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 2 }}>
           {Array.from(clubCounts.values())
             .sort((a, b) => b.count - a.count || a.code.localeCompare(b.code))
@@ -126,17 +126,20 @@ export function TransfersPage({
               return (
                 <span
                   key={entry.code}
+                  className="quota-pill"
                   style={{
-                    fontSize: '0.66rem',
-                    fontWeight: 800,
-                    padding: '2px 8px',
-                    borderRadius: 999,
-                    border: `1px solid ${over ? 'rgba(239,90,90,0.75)' : full ? 'rgba(240,194,75,0.65)' : 'rgba(114,152,206,0.28)'}`,
-                    background: over ? 'rgba(239,90,90,0.16)' : full ? 'rgba(240,194,75,0.15)' : 'rgba(255,255,255,0.04)',
-                    color: over ? '#FF8F8F' : full ? 'var(--gold-soft)' : 'var(--text-muted)',
+                    border: `1px solid ${over ? 'rgba(255,91,98,0.75)' : full ? 'rgba(242,201,76,0.65)' : 'rgba(132,168,219,0.24)'}`,
+                    background: over ? 'rgba(255,91,98,0.16)' : full ? 'rgba(242,201,76,0.14)' : 'rgba(6,14,28,0.58)',
+                    color: over ? '#FF9AA0' : full ? 'var(--gold-soft)' : 'var(--text-muted)',
                   }}
                 >
-                  {entry.code} {entry.count}/{MAX_PLAYERS_PER_CLUB}
+                  <span>{entry.code}</span>
+                  <span className="quota-dots" aria-hidden="true">
+                    {[0, 1, 2].map((idx) => (
+                      <span key={idx} className={`quota-dot ${idx < entry.count ? 'filled' : ''}`} />
+                    ))}
+                  </span>
+                  <span>{entry.count}/{MAX_PLAYERS_PER_CLUB}</span>
                 </span>
               );
             })}

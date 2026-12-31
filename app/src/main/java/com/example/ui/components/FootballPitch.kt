@@ -81,18 +81,37 @@ fun FootballPitchView(
 
     val pitchHeight = if (formation == Formation.F_4231) 560.dp else 468.dp
 
-    BoxWithConstraints(
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(pitchHeight)
-            .clip(RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(24.dp))
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        Color(0xFF0A3220),
+                        Color(0xFF072416),
+                    )
+                )
+            )
             .border(
                 width = 1.5.dp,
-                color = GoldAccent.copy(alpha = 0.45f),
-                shape = RoundedCornerShape(22.dp),
+                color = GoldAccent.copy(alpha = 0.52f),
+                shape = RoundedCornerShape(24.dp),
+            )
+            .padding(6.dp),
+    ) {
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(pitchHeight)
+            .clip(RoundedCornerShape(18.dp))
+            .border(
+                width = 1.dp,
+                color = Color.White.copy(alpha = 0.22f),
+                shape = RoundedCornerShape(18.dp),
             ),
     ) {
-        // Custom Canvas Pitch with stripes & crisp markings
+        // Strictly flat 2D top-down Canvas Pitch with mowed stripes, floodlight wash & full regulation markings
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
@@ -106,28 +125,84 @@ fun FootballPitchView(
                 )
             }
 
-            // Subtle vignette
+            // Soft 2D broadcast floodlight radial wash from top center
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color(0xFFEAFCEB).copy(alpha = 0.14f),
+                        Color(0xFF2DD47F).copy(alpha = 0.04f),
+                        Color.Transparent,
+                    ),
+                    center = Offset(w * 0.5f, h * 0.12f),
+                    radius = maxOf(w, h) * 0.72f,
+                ),
+                size = size,
+            )
+
+            // Subtle stadium-edge vignette for crisp 2D depth
             drawRect(
                 brush = Brush.verticalGradient(
                     colors = listOf(
-                        Color.Black.copy(alpha = 0.16f),
+                        Color.Black.copy(alpha = 0.18f),
                         Color.Transparent,
-                        Color.Black.copy(alpha = 0.22f),
+                        Color.Transparent,
+                        Color.Black.copy(alpha = 0.26f),
                     )
                 ),
                 size = size,
             )
 
-            val stroke = Stroke(width = 2.dp.toPx())
+            val strokeW = 1.8.dp.toPx()
+            val stroke = Stroke(width = strokeW)
             val pad = 12.dp.toPx()
             val fieldW = w - pad * 2
             val fieldH = h - pad * 2
 
-            // Outer boundary
+            // Outer touchlines
             drawRect(
                 color = PitchLine,
                 topLeft = Offset(pad, pad),
                 size = Size(fieldW, fieldH),
+                style = stroke,
+            )
+
+            // 4 corner arcs
+            val cornerR = 11.dp.toPx()
+            val cornerSize = Size(cornerR * 2f, cornerR * 2f)
+            drawArc(
+                color = PitchLine,
+                startAngle = 0f,
+                sweepAngle = 90f,
+                useCenter = false,
+                topLeft = Offset(pad - cornerR, pad - cornerR),
+                size = cornerSize,
+                style = stroke,
+            )
+            drawArc(
+                color = PitchLine,
+                startAngle = 90f,
+                sweepAngle = 90f,
+                useCenter = false,
+                topLeft = Offset(w - pad - cornerR, pad - cornerR),
+                size = cornerSize,
+                style = stroke,
+            )
+            drawArc(
+                color = PitchLine,
+                startAngle = 270f,
+                sweepAngle = 90f,
+                useCenter = false,
+                topLeft = Offset(pad - cornerR, h - pad - cornerR),
+                size = cornerSize,
+                style = stroke,
+            )
+            drawArc(
+                color = PitchLine,
+                startAngle = 180f,
+                sweepAngle = 90f,
+                useCenter = false,
+                topLeft = Offset(w - pad - cornerR, h - pad - cornerR),
+                size = cornerSize,
                 style = stroke,
             )
 
@@ -136,7 +211,7 @@ fun FootballPitchView(
                 color = PitchLine,
                 start = Offset(pad, h / 2f),
                 end = Offset(w - pad, h / 2f),
-                strokeWidth = 2.dp.toPx(),
+                strokeWidth = strokeW,
             )
 
             // Center circle & spot
@@ -149,30 +224,47 @@ fun FootballPitchView(
             )
             drawCircle(
                 color = PitchLine,
-                radius = 3.dp.toPx(),
+                radius = 3.2.dp.toPx(),
                 center = Offset(w / 2f, h / 2f),
             )
 
-            // Top penalty box
+            // Top penalty box + 6-yard box + penalty spot + D-arc
             val boxW = fieldW * 0.56f
-            val boxH = fieldH * 0.15f
+            val boxH = fieldH * 0.155f
+            val smallW = fieldW * 0.26f
+            val smallH = fieldH * 0.06f
+            val spotDist = fieldH * 0.11f
+            val arcR = fieldW * 0.11f
+            val arcSize = Size(arcR * 2f, arcR * 2f)
+
             drawRect(
                 color = PitchLine,
                 topLeft = Offset((w - boxW) / 2f, pad),
                 size = Size(boxW, boxH),
                 style = stroke,
             )
-            // Top 6-yard box
-            val smallW = fieldW * 0.26f
-            val smallH = fieldH * 0.06f
             drawRect(
                 color = PitchLine,
                 topLeft = Offset((w - smallW) / 2f, pad),
                 size = Size(smallW, smallH),
                 style = stroke,
             )
+            drawCircle(
+                color = PitchLine,
+                radius = 2.6.dp.toPx(),
+                center = Offset(w / 2f, pad + spotDist),
+            )
+            drawArc(
+                color = PitchLine,
+                startAngle = 36f,
+                sweepAngle = 108f,
+                useCenter = false,
+                topLeft = Offset(w / 2f - arcR, pad + spotDist - arcR),
+                size = arcSize,
+                style = stroke,
+            )
 
-            // Bottom penalty box
+            // Bottom penalty box + 6-yard box + penalty spot + D-arc
             drawRect(
                 color = PitchLine,
                 topLeft = Offset((w - boxW) / 2f, h - pad - boxH),
@@ -185,13 +277,27 @@ fun FootballPitchView(
                 size = Size(smallW, smallH),
                 style = stroke,
             )
+            drawCircle(
+                color = PitchLine,
+                radius = 2.6.dp.toPx(),
+                center = Offset(w / 2f, h - pad - spotDist),
+            )
+            drawArc(
+                color = PitchLine,
+                startAngle = 216f,
+                sweepAngle = 108f,
+                useCenter = false,
+                topLeft = Offset(w / 2f - arcR, h - pad - spotDist - arcR),
+                size = arcSize,
+                style = stroke,
+            )
         }
 
         // Formation Pill Watermark in top-left corner
         Surface(
-            color = NavyDeep.copy(alpha = 0.72f),
+            color = NavyDeep.copy(alpha = 0.84f),
             shape = RoundedCornerShape(10.dp),
-            border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.45f)),
+            border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.6f)),
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .padding(10.dp),
@@ -199,8 +305,11 @@ fun FootballPitchView(
             Text(
                 text = formation.displayName,
                 color = GoldAccent,
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 0.6.sp,
+                ),
+                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
             )
         }
 
@@ -252,6 +361,7 @@ fun FootballPitchView(
                 }
             }
         }
+    }
     }
 }
 

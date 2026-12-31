@@ -4,10 +4,14 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -64,6 +68,7 @@ import com.example.data.model.PlayersViewMode
 import com.example.data.model.Position
 import com.example.data.model.SortOption
 import com.example.ui.components.ClubEmblemBadge
+import com.example.ui.components.ClubKitJerseyImage
 import com.example.ui.components.ClubLogoBadge
 import com.example.ui.components.DemoModeBanner
 import com.example.ui.components.PlayerDetailSheet
@@ -811,12 +816,14 @@ private fun PlayerListCard(
     val hasNoteWarning = player.verificationNote.contains("homonyme", ignoreCase = true) ||
         player.verificationNote.contains("également présent", ignoreCase = true) ||
         player.verificationNote.contains("orthographe proche", ignoreCase = true)
+    val pos = Position.fromName(player.position)
 
     SurfaceCard(
-        borderColor = if (isInSquad) GoldAccent.copy(alpha = 0.55f) else BorderSubtle.copy(alpha = 0.6f),
+        color = NavySurface,
+        borderColor = if (isInSquad) GoldAccent.copy(alpha = 0.72f) else BorderSubtle.copy(alpha = 0.72f),
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
             .testTag("player_card_${player.id}"),
     ) {
@@ -824,76 +831,125 @@ private fun PlayerListCard(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .height(IntrinsicSize.Min),
         ) {
-            ClubLogoBadge(
-                clubCode = player.clubCode,
-                primaryColorHex = player.clubColorHex,
-                size = 42.dp,
-                highlightGold = isInSquad,
-                contentDescription = "Logo ${player.club}",
+            // Flat 2D vertical position accent bar
+            Box(
+                modifier = Modifier
+                    .width(4.dp)
+                    .fillMaxHeight()
+                    .background(pos.badgeColor),
             )
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = player.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = TextWhite,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (isInSquad) {
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Icon(
-                            imageVector = Icons.Rounded.CheckCircle,
-                            contentDescription = "Dans mon équipe",
-                            tint = GoldAccent,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                    if (hasNoteWarning) {
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Icon(
-                            imageVector = Icons.Rounded.WarningAmber,
-                            contentDescription = "À vérifier",
-                            tint = WarningAmber,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(3.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 11.dp, vertical = 10.dp),
+            ) {
+                // Dark-navy jersey showcase stage with micro club crest
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(width = 50.dp, height = 56.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(NavyDeep),
                 ) {
-                    PositionBadge(position = Position.fromName(player.position))
+                    ClubKitJerseyImage(
+                        clubCode = player.clubCode,
+                        fallbackColorHex = player.clubColorHex,
+                        highlightGold = isInSquad,
+                        contentDescription = "Maillot ${player.club}",
+                        modifier = Modifier
+                            .size(width = 40.dp, height = 48.dp)
+                            .aspectRatio(48f / 58f),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(2.dp),
+                    ) {
+                        ClubLogoBadge(
+                            clubCode = player.clubCode,
+                            primaryColorHex = player.clubColorHex,
+                            size = 18.dp,
+                            highlightGold = false,
+                            contentDescription = "Logo ${player.club}",
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(11.dp))
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = player.name,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = TextWhite,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (isInSquad) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Icon(
+                                imageVector = Icons.Rounded.CheckCircle,
+                                contentDescription = "Dans mon équipe",
+                                tint = GoldAccent,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                        if (hasNoteWarning) {
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Icon(
+                                imageVector = Icons.Rounded.WarningAmber,
+                                contentDescription = "À vérifier",
+                                tint = WarningAmber,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        PositionBadge(position = pos)
+                        Text(
+                            text = player.club,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Surface(
+                        color = if (player.priceTnd != null) GoldAccent.copy(alpha = 0.16f) else NavyDeep,
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(
+                            1.dp,
+                            if (player.priceTnd != null) GoldAccent.copy(alpha = 0.55f) else BorderSubtle,
+                        ),
+                    ) {
+                        Text(
+                            text = player.priceTnd?.let { BudgetFormatter.formatCompactTnd(it) } ?: "À vérif.",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                            color = if (player.priceTnd != null) GoldAccent else TextMuted,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                        )
+                    }
                     Text(
-                        text = player.club,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        text = player.fantasyPoints?.let { "$it pts" } ?: "À vérifier",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = if (player.fantasyPoints != null) SuccessGreen else TextMuted,
                     )
                 }
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = player.fantasyPoints?.let { "$it pts" } ?: "À vérifier",
-                    style = if (player.fantasyPoints != null) {
-                        MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-                    } else {
-                        MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
-                    },
-                    color = GoldAccent,
-                )
-                Text(
-                    text = player.priceTnd?.let { BudgetFormatter.formatCompactTnd(it) } ?: "Prix : À vérif.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (player.priceTnd != null) SuccessGreen else TextMuted,
-                )
             }
         }
     }

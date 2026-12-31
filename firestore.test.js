@@ -739,6 +739,128 @@ test("Per-club 6h match locks: admin-only config, EST unlocked vs CA locked (mir
   );
 });
 
+test("Player overrides allow public read, block non-admins/unverified-admins/delete/forbidden fields, and allow verified admin name+price updates", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv
+    .authenticatedContext(ALICE_UID, { email: "alice@example.com", email_verified: true })
+    .firestore();
+  const unverifiedAdminDb = testEnv
+    .authenticatedContext("fake_admin", { email: "youssefsaidi0347@gmail.com", email_verified: false })
+    .firestore();
+  const adminDb = testEnv
+    .authenticatedContext("admin_uid", { email: "youssefsaidi0347@gmail.com", email_verified: true })
+    .firestore();
+
+  const validOverride = {
+    name: "Ammar Abdelhak",
+    shortName: "Abdelhak",
+    priceTnd: 3000000,
+    updatedAt: new Date(Date.now() - 1000),
+    updatedBy: "admin_uid",
+  };
+
+  // Public & regular users can read (get & list)
+  await assertSucceeds(unauthDb.collection("player_overrides").doc("ca_def_03").get());
+  await assertSucceeds(unauthDb.collection("player_overrides").get());
+  await assertSucceeds(aliceDb.collection("player_overrides").get());
+
+  // Unauthenticated, regular user, and unverified admin are strictly denied
+  await assertFails(unauthDb.collection("player_overrides").doc("ca_def_03").set(validOverride));
+  await assertFails(
+    aliceDb.collection("player_overrides").doc("ca_def_03").set({
+      ...validOverride,
+      updatedBy: ALICE_UID,
+    })
+  );
+  await assertFails(
+    unverifiedAdminDb.collection("player_overrides").doc("ca_def_03").set({
+      ...validOverride,
+      updatedBy: "fake_admin",
+    })
+  );
+
+  // Even verified admin cannot inject forbidden fields (club, position, points, goals, budget, email)
+  for (const [k, v] of [
+    ["club", "EST"],
+    ["clubCode", "EST"],
+    ["position", "FWD"],
+    ["fantasyPoints", 999],
+    ["goals", 20],
+    ["assists", 10],
+    ["cleanSheets", 5],
+    ["yellowCards", 0],
+    ["email", "youssefsaidi0347@gmail.com"],
+  ]) {
+    await assertFails(
+      adminDb.collection("player_overrides").doc("ca_def_03").set({
+        ...validOverride,
+        [k]: v,
+      })
+    );
+  }
+
+  // Invalid price bounds, step, type, name, updatedBy, or playerId are rejected
+  await assertFails(
+    adminDb.collection("player_overrides").doc("ca_def_03").set({ ...validOverride, priceTnd: 1500000 })
+  );
+  await assertFails(
+    adminDb.collection("player_overrides").doc("ca_def_03").set({ ...validOverride, priceTnd: 12500000 })
+  );
+  await assertFails(
+    adminDb.collection("player_overrides").doc("ca_def_03").set({ ...validOverride, priceTnd: 3250000 })
+  );
+  await assertFails(
+    adminDb.collection("player_overrides").doc("ca_def_03").set({ ...validOverride, priceTnd: "3000000" })
+  );
+  await assertFails(
+    adminDb.collection("player_overrides").doc("ca_def_03").set({ ...validOverride, name: "A" })
+  );
+  await assertFails(
+    adminDb.collection("player_overrides").doc("ca_def_03").set({ ...validOverride, name: "X".repeat(81) })
+  );
+  await assertFails(
+    adminDb.collection("player_overrides").doc("ca_def_03").set({ ...validOverride, shortName: "" })
+  );
+  await assertFails(
+    adminDb.collection("player_overrides").doc("ca_def_03").set({ ...validOverride, updatedBy: "spoof_uid" })
+  );
+  await assertFails(
+    adminDb.collection("player_overrides").doc("new_custom_player").set(validOverride)
+  );
+  await assertFails(
+    adminDb.collection("player_overrides").doc("EST_GK_01").set(validOverride)
+  );
+
+  // Verified admin succeeds on valid create and update
+  await assertSucceeds(adminDb.collection("player_overrides").doc("ca_def_03").set(validOverride));
+  await assertSucceeds(
+    adminDb.collection("player_overrides").doc("ca_def_03").update({
+      name: "Ammar Abdelhak",
+      shortName: "Abdelhak",
+      priceTnd: 3500000,
+      updatedAt: new Date(Date.now() - 500),
+      updatedBy: "admin_uid",
+    })
+  );
+
+  // Regular user cannot update or delete existing override
+  await assertFails(
+    aliceDb.collection("player_overrides").doc("ca_def_03").update({
+      priceTnd: 2000000,
+      updatedAt: new Date(Date.now() - 200),
+      updatedBy: ALICE_UID,
+    })
+  );
+  await assertFails(aliceDb.collection("player_overrides").doc("ca_def_03").delete());
+
+  // Even verified admin cannot delete (protects saved teams & roster count)
+  await assertFails(adminDb.collection("player_overrides").doc("ca_def_03").delete());
+
+  // Public read returns updated override
+  await assertSucceeds(unauthDb.collection("player_overrides").doc("ca_def_03").get());
+});
+
+
 
 
 

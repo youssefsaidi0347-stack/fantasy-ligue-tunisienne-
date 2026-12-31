@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -70,19 +71,19 @@ import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.DocumentSnapshot
 import kotlinx.coroutines.launch
 
-// Black, Red, and Gold palette for CLASSEMENT
-private val LbBlack = Color(0xFF0A0A0D)
-private val LbCardDark = Color(0xFF14141A)
-private val LbCardElevated = Color(0xFF1C1C24)
-private val LbRed = Color(0xFFE1262C)
-private val LbRedDeep = Color(0xFF8F1217)
-private val LbGold = Color(0xFFF0C24B)
-private val LbGoldSoft = Color(0xFFFFE082)
-private val LbSilver = Color(0xFFCFD4DE)
-private val LbBronze = Color(0xFFD08B5B)
-private val LbBorder = Color(0xFF2B2B36)
-private val LbText = Color(0xFFF8F8FA)
-private val LbMuted = Color(0xFFA2A2B0)
+// Midnight-Navy, Brushed Gold & Subtle Tunisian Crimson broadcast palette for CLASSEMENT
+private val LbBlack = Color(0xFF0E1E38)
+private val LbCardDark = Color(0xFF142746)
+private val LbCardElevated = Color(0xFF203B66)
+private val LbRed = Color(0xFFE02835)
+private val LbRedDeep = Color(0xFF8C141E)
+private val LbGold = Color(0xFFF2C94C)
+private val LbGoldSoft = Color(0xFFFDE69E)
+private val LbSilver = Color(0xFFD5DFEA)
+private val LbBronze = Color(0xFFD79460)
+private val LbBorder = Color(0xFF2C4A76)
+private val LbText = Color(0xFFF5F8FC)
+private val LbMuted = Color(0xFFB8CAE4)
 
 @Composable
 fun LeaderboardScreen(
@@ -589,7 +590,11 @@ private fun MyRankingCard(
             .fillMaxWidth()
             .background(
                 brush = Brush.horizontalGradient(
-                    colors = listOf(Color(0xFF2D0D11), Color(0xFF14141A), Color(0xFF211A0A)),
+                    colors = listOf(
+                        LbRed.copy(alpha = 0.22f),
+                        LbCardDark,
+                        LbGold.copy(alpha = 0.16f),
+                    ),
                 ),
                 shape = RoundedCornerShape(18.dp),
             )
@@ -700,7 +705,7 @@ private fun PodiumSection(
         if (second != null) {
             PodiumSpot(
                 ranked = second,
-                medalEmoji = "🥈",
+                rankNumber = 2,
                 accent = LbSilver,
                 isChampion = false,
                 isCurrentUser = second.entry.userId == currentUid,
@@ -712,7 +717,7 @@ private fun PodiumSection(
 
         PodiumSpot(
             ranked = first,
-            medalEmoji = "🥇",
+            rankNumber = 1,
             accent = LbGold,
             isChampion = true,
             isCurrentUser = first.entry.userId == currentUid,
@@ -722,7 +727,7 @@ private fun PodiumSection(
         if (third != null) {
             PodiumSpot(
                 ranked = third,
-                medalEmoji = "🥉",
+                rankNumber = 3,
                 accent = LbBronze,
                 isChampion = false,
                 isCurrentUser = third.entry.userId == currentUid,
@@ -735,33 +740,68 @@ private fun PodiumSection(
 }
 
 @Composable
+private fun PodiumMedalDisc(
+    rank: Int,
+    sizeDp: Int,
+) {
+    val brush = when (rank) {
+        1 -> Brush.linearGradient(listOf(Color(0xFFFFF1BA), LbGold, Color(0xFFBE8F1F)))
+        2 -> Brush.linearGradient(listOf(Color(0xFFF3F7FC), LbSilver, Color(0xFF8C9BB0)))
+        else -> Brush.linearGradient(listOf(Color(0xFFF0C4A0), LbBronze, Color(0xFF91562C)))
+    }
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(sizeDp.dp)
+            .clip(CircleShape)
+            .background(brush)
+            .border(1.5.dp, Color.White.copy(alpha = 0.55f), CircleShape),
+    ) {
+        Text(
+            text = "$rank",
+            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Black),
+            color = LbBlack,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
 private fun PodiumSpot(
     ranked: RankedLeaderboardEntry,
-    medalEmoji: String,
+    rankNumber: Int,
     accent: Color,
     isChampion: Boolean,
     isCurrentUser: Boolean,
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        color = if (isChampion) Color(0xFF1F1607) else LbCardDark,
+        color = if (isChampion) LbCardElevated else LbCardDark,
         shape = RoundedCornerShape(16.dp),
         border = BorderStroke(
             width = if (isChampion || isCurrentUser) 1.5.dp else 1.dp,
-            color = accent,
+            color = accent.copy(alpha = if (isChampion) 0.9f else 0.72f),
         ),
         modifier = modifier,
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(5.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier
                 .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            accent.copy(alpha = if (isChampion) 0.18f else 0.08f),
+                            Color.Transparent,
+                        )
+                    )
+                )
                 .padding(horizontal = 8.dp, vertical = if (isChampion) 16.dp else 11.dp),
         ) {
-            Text(
-                text = medalEmoji,
-                style = MaterialTheme.typography.headlineSmall,
+            PodiumMedalDisc(
+                rank = rankNumber,
+                sizeDp = if (isChampion) 34 else 28,
             )
             UserAvatar(
                 name = ranked.entry.displayName,
@@ -797,15 +837,9 @@ private fun LeaderboardRow(
         3 -> LbBronze
         else -> LbMuted
     }
-    val rankLabel = when (ranked.rank) {
-        1 -> "🥇"
-        2 -> "🥈"
-        3 -> "🥉"
-        else -> "${ranked.rank}"
-    }
 
     Surface(
-        color = if (isCurrentUser) Color(0xFF281013) else LbCardDark,
+        color = if (isCurrentUser) LbCardElevated else LbCardDark,
         shape = RoundedCornerShape(14.dp),
         border = BorderStroke(
             width = if (isCurrentUser) 1.5.dp else 1.dp,
@@ -821,13 +855,21 @@ private fun LeaderboardRow(
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 11.dp),
         ) {
-            Text(
-                text = rankLabel,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Black),
-                color = accent,
-                textAlign = TextAlign.Center,
+            Box(
+                contentAlignment = Alignment.Center,
                 modifier = Modifier.width(34.dp),
-            )
+            ) {
+                if (ranked.rank in 1..3) {
+                    PodiumMedalDisc(rank = ranked.rank, sizeDp = 28)
+                } else {
+                    Text(
+                        text = "${ranked.rank}",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Black),
+                        color = accent,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
             Spacer(modifier = Modifier.width(6.dp))
             UserAvatar(
                 name = ranked.entry.displayName,
