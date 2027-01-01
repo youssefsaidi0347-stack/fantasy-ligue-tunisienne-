@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
   Calendar,
+  CheckCircle2,
   Download,
   Home,
   Newspaper,
@@ -158,8 +159,11 @@ export default function App() {
   const {
     platform: installPlatform,
     isInstalled,
+    isPrompting: isPromptingInstall,
     canPromptNative,
+    unavailableReason: installUnavailableReason,
     promptNativeInstall,
+    refreshInstallState,
   } = usePwaInstall();
   const [showInstallModal, setShowInstallModal] = useState(false);
   const [liveSync, setLiveSync] = useState<LiveSyncState>({
@@ -625,20 +629,41 @@ export default function App() {
   );
 
   const handleInstall = useCallback(async () => {
-    if (isInstalled) return;
-    if (installPlatform === 'ios-safari' || installPlatform === 'ios-other') {
-      setShowInstallModal(true);
+    if (isInstalled) {
+      showToast('Fantasy Ligue Tunisienne est déjà installée sur cet appareil.');
       return;
     }
-    if (canPromptNative) {
+    const readyNow = canPromptNative || refreshInstallState();
+    if (readyNow) {
       const outcome = await promptNativeInstall();
       if (outcome === 'accepted') {
-        showToast('Application installée !');
+        setShowInstallModal(false);
+        showToast('Application installée ! Retrouvez-la sur votre écran d’accueil.');
+      } else if (outcome === 'dismissed') {
+        showToast('Installation annulée. Vous pouvez réessayer à tout moment.');
+      } else {
+        setShowInstallModal(true);
       }
       return;
     }
     setShowInstallModal(true);
-  }, [isInstalled, installPlatform, canPromptNative, promptNativeInstall, showToast]);
+  }, [isInstalled, canPromptNative, refreshInstallState, promptNativeInstall, showToast]);
+
+  const handleRetryInstallCheck = useCallback(async () => {
+    if (isInstalled) return;
+    const readyNow = refreshInstallState();
+    if (readyNow) {
+      const outcome = await promptNativeInstall();
+      if (outcome === 'accepted') {
+        setShowInstallModal(false);
+        showToast('Application installée ! Retrouvez-la sur votre écran d’accueil.');
+      } else if (outcome === 'dismissed') {
+        showToast('Installation annulée. Vous pouvez réessayer à tout moment.');
+      }
+    } else {
+      showToast('La fenêtre native Chrome n’est pas encore disponible.');
+    }
+  }, [isInstalled, refreshInstallState, promptNativeInstall, showToast]);
 
   const handleChangeFormation = (formation: Formation) => {
     const resolution = resolveFormationWithLocks(formation, team, playersById, clubLocks);
@@ -924,12 +949,20 @@ export default function App() {
       <>
         <AuthGate
           isCheckingAuth={authChecking}
-          showInstallButton={!isInstalled}
+          showInstallButton={true}
+          isInstalled={isInstalled}
+          isPromptingInstall={isPromptingInstall}
           onInstallClick={() => void handleInstall()}
         />
         {showInstallModal && (
           <InstallAppModal
             platform={installPlatform}
+            isInstalled={isInstalled}
+            canPromptNative={canPromptNative}
+            isPrompting={isPromptingInstall}
+            unavailableReason={installUnavailableReason}
+            onTriggerNativeInstall={() => void handleInstall()}
+            onRetryCheck={() => void handleRetryInstallCheck()}
             onClose={() => setShowInstallModal(false)}
           />
         )}
@@ -982,14 +1015,28 @@ export default function App() {
 
         <div style={{ flex: 1 }} />
 
-        {!isInstalled && (
+        {isInstalled ? (
+          <div
+            className="rail-item"
+            role="status"
+            style={{
+              color: 'var(--success)',
+              borderColor: 'rgba(45,212,127,0.42)',
+              cursor: 'default',
+            }}
+          >
+            <CheckCircle2 size={19} color="var(--success)" />
+            <span>APP INSTALLÉE</span>
+          </div>
+        ) : (
           <button
             className="rail-item"
+            disabled={isPromptingInstall}
             onClick={() => void handleInstall()}
-            style={{ color: 'var(--gold-soft)', borderColor: 'rgba(240,194,75,0.35)' }}
+            style={{ color: 'var(--gold-soft)', borderColor: 'rgba(242,201,76,0.4)' }}
           >
             <Download size={19} color="var(--gold)" />
-            <span>INSTALL APP</span>
+            <span>{isPromptingInstall ? 'OUVERTURE…' : 'INSTALL APP'}</span>
           </button>
         )}
 
@@ -1037,7 +1084,8 @@ export default function App() {
               userTotalPoints={userTotalPoints}
               liveSync={liveSync}
               isInstalled={isInstalled}
-              installSubtitle={getInstallSubtitle(installPlatform, canPromptNative)}
+              isPrompting={isPromptingInstall}
+              installSubtitle={getInstallSubtitle(installPlatform, canPromptNative, isInstalled)}
               musicEnabled={audioPrefs.enabled}
               onToggleMusic={() => handleToggleMusic(!audioPrefs.enabled)}
               onInstall={() => void handleInstall()}
@@ -1171,9 +1219,11 @@ export default function App() {
           userEmail={authUser.email}
           cloudSyncStatus={cloudSyncing ? 'Synchronisation…' : cloudSyncStatus}
           isAdmin={isAdminEmail(authUser.email)}
+          isInstalled={isInstalled}
+          isPromptingInstall={isPromptingInstall}
           onOpenVersionAdmin={() => setShowAdminVersionModal(true)}
           onOpenPlayersAdmin={() => setShowAdminPlayersModal(true)}
-          onInstallClick={!isInstalled ? () => void handleInstall() : undefined}
+          onInstallClick={() => void handleInstall()}
           onSignOut={() => void signOutFromGoogle()}
           onClose={() => setShowSettings(false)}
           onToggle={handleToggleMusic}
@@ -1215,9 +1265,15 @@ export default function App() {
         />
       )}
 
-      {showInstallModal && !isInstalled && (
+      {showInstallModal && (
         <InstallAppModal
           platform={installPlatform}
+          isInstalled={isInstalled}
+          canPromptNative={canPromptNative}
+          isPrompting={isPromptingInstall}
+          unavailableReason={installUnavailableReason}
+          onTriggerNativeInstall={() => void handleInstall()}
+          onRetryCheck={() => void handleRetryInstallCheck()}
           onClose={() => setShowInstallModal(false)}
         />
       )}

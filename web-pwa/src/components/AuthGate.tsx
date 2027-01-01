@@ -1,16 +1,20 @@
 import { useState } from 'react';
-import { Cloud, Download, Lock, Smartphone } from 'lucide-react';
+import { CheckCircle2, Cloud, Download, Lock, Smartphone } from 'lucide-react';
 import { signInWithGoogle } from '../services/firebase';
 
 interface AuthGateProps {
   isCheckingAuth: boolean;
   showInstallButton?: boolean;
+  isInstalled?: boolean;
+  isPromptingInstall?: boolean;
   onInstallClick?: () => void;
 }
 
 export function AuthGate({
   isCheckingAuth,
   showInstallButton = false,
+  isInstalled = false,
+  isPromptingInstall = false,
   onInstallClick,
 }: AuthGateProps) {
   const [busy, setBusy] = useState(false);
@@ -256,21 +260,47 @@ export function AuthGate({
             : 'Continuer avec Google'}
         </button>
 
-        {showInstallButton && onInstallClick && (
-          <button
-            className="btn btn-royal"
-            onClick={onInstallClick}
-            style={{
-              width: '100%',
-              minHeight: 46,
-              marginTop: 10,
-              fontWeight: 800,
-              letterSpacing: '0.04em',
-              borderColor: 'rgba(240,194,75,0.45)',
-            }}
-          >
-            <Download size={17} color="var(--gold)" /> INSTALL APP
-          </button>
+        {showInstallButton && (
+          isInstalled ? (
+            <div
+              role="status"
+              style={{
+                width: '100%',
+                minHeight: 46,
+                marginTop: 10,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 8,
+                borderRadius: 12,
+                background: 'rgba(45,212,127,0.14)',
+                border: '1px solid rgba(45,212,127,0.48)',
+                color: 'var(--success)',
+                fontWeight: 800,
+                fontSize: '0.84rem',
+                letterSpacing: '0.04em',
+              }}
+            >
+              <CheckCircle2 size={17} /> APP INSTALLÉE
+            </div>
+          ) : onInstallClick ? (
+            <button
+              className="btn btn-royal"
+              onClick={onInstallClick}
+              disabled={isPromptingInstall}
+              style={{
+                width: '100%',
+                minHeight: 46,
+                marginTop: 10,
+                fontWeight: 800,
+                letterSpacing: '0.04em',
+                borderColor: 'rgba(242,201,76,0.48)',
+              }}
+            >
+              <Download size={17} color="var(--gold)" />{' '}
+              {isPromptingInstall ? 'OUVERTURE…' : 'INSTALL APP'}
+            </button>
+          ) : null
         )}
 
         <p style={{ marginTop: 14, fontSize: '0.72rem', color: 'var(--text-muted)', lineHeight: 1.4 }}>

@@ -34,7 +34,7 @@ if ('serviceWorker' in navigator) {
 
   window.addEventListener('load', () => {
     const base = import.meta.env.BASE_URL;
-    const swUrl = `${base}sw.js?v=17`;
+    const swUrl = `${base}sw.js?v=18`;
     navigator.serviceWorker
       .register(swUrl, { scope: base, updateViaCache: 'none' })
       .then((reg) => {

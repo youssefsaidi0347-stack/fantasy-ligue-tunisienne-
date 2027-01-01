@@ -1,6 +1,7 @@
 import {
   ArrowLeftRight,
   Calendar,
+  CheckCircle2,
   ChevronRight,
   Download,
   Newspaper,
@@ -21,6 +22,7 @@ interface HomePageProps {
   userTotalPoints: number;
   liveSync: LiveSyncState;
   isInstalled: boolean;
+  isPrompting?: boolean;
   installSubtitle: string;
   musicEnabled: boolean;
   onToggleMusic: () => void;
@@ -40,6 +42,7 @@ export function HomePage({
   userTotalPoints,
   liveSync,
   isInstalled,
+  isPrompting = false,
   installSubtitle,
   musicEnabled,
   onToggleMusic,
@@ -207,52 +210,84 @@ export function HomePage({
         </div>
       </section>
 
-      {/* Prominent INSTALL APP Banner (hidden when already installed) */}
-      {!isInstalled && (
-        <div
-          className="card card-gold"
-          style={{
-            boxShadow: 'var(--shadow-gold), var(--shadow-md)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: 12,
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0, flex: '1 1 200px' }}>
-            <img
-              src={`${base}icons/icon-192.png`}
-              alt="Fantasy Ligue Tunisienne"
+      {/* Prominent INSTALL APP Banner (adapts when already installed) */}
+      <div
+        className={isInstalled ? 'card' : 'card card-gold'}
+        style={{
+          borderColor: isInstalled ? 'rgba(45,212,127,0.45)' : undefined,
+          background: isInstalled
+            ? 'linear-gradient(110deg, rgba(11,34,28,0.86) 0%, rgba(9,21,41,0.92) 100%)'
+            : undefined,
+          boxShadow: isInstalled ? 'var(--shadow-sm)' : 'var(--shadow-gold), var(--shadow-md)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: 12,
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0, flex: '1 1 200px' }}>
+          <img
+            src={`${base}icons/icon-192.png`}
+            alt="Fantasy Ligue Tunisienne"
+            style={{
+              width: 44,
+              height: 44,
+              borderRadius: 12,
+              border: `1.5px solid ${isInstalled ? 'rgba(45,212,127,0.68)' : 'rgba(242,201,76,0.7)'}`,
+              flexShrink: 0,
+            }}
+          />
+          <div style={{ minWidth: 0 }}>
+            <div
+              className="font-display"
               style={{
-                width: 44,
-                height: 44,
-                borderRadius: 12,
-                border: '1.5px solid rgba(242,201,76,0.7)',
-                flexShrink: 0,
+                fontWeight: 900,
+                fontSize: '1.18rem',
+                letterSpacing: '0.04em',
+                color: isInstalled ? 'var(--success)' : 'var(--gold-soft)',
+                lineHeight: 1.05,
               }}
-            />
-            <div style={{ minWidth: 0 }}>
-              <div
-                className="font-display"
-                style={{ fontWeight: 900, fontSize: '1.18rem', letterSpacing: '0.04em', color: 'var(--gold-soft)', lineHeight: 1.05 }}
-              >
-                FANTASY LIGUE TUNISIENNE
-              </div>
-              <div style={{ color: 'var(--text-muted)', fontSize: '0.74rem', marginTop: 2 }}>
-                {installSubtitle}
-              </div>
+            >
+              FANTASY LIGUE TUNISIENNE
+            </div>
+            <div style={{ color: 'var(--text-muted)', fontSize: '0.74rem', marginTop: 2 }}>
+              {installSubtitle}
             </div>
           </div>
+        </div>
+        {isInstalled ? (
+          <div
+            role="status"
+            aria-label="Application déjà installée"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 7,
+              minHeight: 42,
+              padding: '8px 16px',
+              borderRadius: 12,
+              background: 'rgba(45,212,127,0.16)',
+              border: '1px solid rgba(45,212,127,0.55)',
+              color: 'var(--success)',
+              fontWeight: 900,
+              fontSize: '0.82rem',
+              letterSpacing: '0.04em',
+            }}
+          >
+            <CheckCircle2 size={17} /> APP INSTALLÉE
+          </div>
+        ) : (
           <button
             className="btn btn-gold"
             onClick={onInstall}
+            disabled={isPrompting}
             style={{ minHeight: 46, padding: '10px 18px', fontWeight: 900, letterSpacing: '0.04em' }}
           >
-            <Download size={18} /> INSTALL APP
+            <Download size={18} /> {isPrompting ? 'OUVERTURE…' : 'INSTALL APP'}
           </button>
-        </div>
-      )}
+        )}
+      </div>
 
       {/* Live Matchday Broadcast Strip */}
       <button

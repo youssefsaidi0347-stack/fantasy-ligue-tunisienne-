@@ -54,7 +54,23 @@
       href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Outfit:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
-    <script type="module" crossorigin src="/fantasy-ligue-tunisienne-/assets/index-CL7-xN3_.js"></script>
+    <script>
+      (function () {
+        window.__deferredInstallPrompt = null;
+        window.__pwaInstalled = false;
+        window.addEventListener('beforeinstallprompt', function (e) {
+          e.preventDefault();
+          window.__deferredInstallPrompt = e;
+          window.dispatchEvent(new CustomEvent('fantasy-pwa-prompt-ready'));
+        });
+        window.addEventListener('appinstalled', function () {
+          window.__deferredInstallPrompt = null;
+          window.__pwaInstalled = true;
+          window.dispatchEvent(new CustomEvent('fantasy-pwa-installed'));
+        });
+      })();
+    </script>
+    <script type="module" crossorigin src="/fantasy-ligue-tunisienne-/assets/index-hPhlEx4f.js"></script>
     <link rel="stylesheet" crossorigin href="/fantasy-ligue-tunisienne-/assets/index-BFAur_cd.css">
   </head>
   <body>

@@ -1,32 +1,98 @@
 import {
+  AlertCircle,
   CheckCircle2,
   Compass,
   Download,
   ExternalLink,
-  MoreVertical,
   PlusSquare,
+  RefreshCw,
   Share,
   ShieldCheck,
   Smartphone,
   X,
 } from 'lucide-react';
-import type { InstallPlatform } from '../services/installPrompt';
+import type { InstallPlatform, InstallUnavailableReason } from '../services/installPrompt';
 import { OFFICIAL_ANDROID_UPDATE_URL } from '../services/versionManager';
 
 interface InstallAppModalProps {
   platform: InstallPlatform;
+  isInstalled: boolean;
+  canPromptNative: boolean;
+  isPrompting: boolean;
+  unavailableReason: InstallUnavailableReason;
+  onTriggerNativeInstall: () => void;
+  onRetryCheck: () => void;
   onClose: () => void;
 }
 
-export function InstallAppModal({ platform, onClose }: InstallAppModalProps) {
+function getReasonCopy(reason: InstallUnavailableReason, platform: InstallPlatform): {
+  title: string;
+  description: string;
+} {
+  switch (reason) {
+    case 'dismissed':
+      return {
+        title: 'Fenêtre d’installation fermée',
+        description:
+          'Vous avez annulé la fenêtre native du navigateur. Chrome peut temporairement masquer la réouverture directe ; vous pouvez réessayer plus tard ou utiliser l’APK officiel Android ci-dessous.',
+      };
+    case 'in-app-browser':
+      return {
+        title: 'Navigateur intégré détecté',
+        description:
+          'Ce lien est ouvert depuis un navigateur intégré (WhatsApp, Facebook, Instagram, etc.) qui ne prend pas en charge l’installation directe PWA. Ouvrez cette adresse dans Android Chrome pour déclencher la fenêtre native « Installer ».',
+      };
+    case 'http-context':
+      return {
+        title: 'Connexion sécurisée HTTPS requise',
+        description:
+          'Le navigateur n’autorise l’installation PWA directe que sur une adresse HTTPS officielle.',
+      };
+    case 'unsupported-browser':
+      return {
+        title: 'Navigateur non compatible',
+        description:
+          platform === 'android'
+            ? 'Ce navigateur ne supporte pas la fenêtre native `beforeinstallprompt`. Utilisez Android Chrome pour l’installation directe, ou téléchargez l’APK officiel ci-dessous.'
+            : 'Ce navigateur ne supporte pas la fenêtre native d’installation PWA. Utilisez Chrome ou Edge pour installer l’application en un clic.',
+      };
+    case 'ios':
+      return {
+        title: 'Installation directe non disponible sur iOS',
+        description:
+          'Safari sur iPhone et iPad ne prend pas en charge la fenêtre automatique `beforeinstallprompt`. Utilisez l’option d’ajout rapide de Safari ci-dessous comme alternative.',
+      };
+    case 'waiting-browser':
+    default:
+      return {
+        title: 'Fenêtre native non prête pour le moment',
+        description:
+          platform === 'android'
+            ? 'Android Chrome n’a pas encore émis l’événement `beforeinstallprompt` (première visite récente, délai interne de Chrome, ou application déjà installée sur cet appareil). Appuyez sur « Réessayer » ou choisissez l’APK officiel en alternative.'
+            : 'Le navigateur n’a pas encore émis l’événement d’installation directe `beforeinstallprompt` (l’application est peut-être déjà installée ou en cours de vérification).',
+      };
+  }
+}
+
+export function InstallAppModal({
+  platform,
+  isInstalled,
+  canPromptNative,
+  isPrompting,
+  unavailableReason,
+  onTriggerNativeInstall,
+  onRetryCheck,
+  onClose,
+}: InstallAppModalProps) {
   const base = import.meta.env.BASE_URL;
   const isIos = platform === 'ios-safari' || platform === 'ios-other';
   const isAndroid = platform === 'android';
+  const reasonCopy = getReasonCopy(unavailableReason, platform);
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div
-        className="modal-sheet"
+        className="modal-sheet card-gold"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
@@ -38,11 +104,11 @@ export function InstallAppModal({ platform, onClose }: InstallAppModalProps) {
               src={`${base}icons/icon-192.png`}
               alt="Fantasy Ligue Tunisienne"
               style={{
-                width: 44,
-                height: 44,
+                width: 46,
+                height: 46,
                 borderRadius: 12,
                 border: '1.5px solid var(--gold)',
-                boxShadow: '0 4px 14px rgba(240,194,75,0.28)',
+                boxShadow: '0 4px 14px rgba(242,201,76,0.28)',
               }}
             />
             <div>
@@ -50,11 +116,13 @@ export function InstallAppModal({ platform, onClose }: InstallAppModalProps) {
                 INSTALL <span style={{ color: 'var(--gold)' }}>APP</span>
               </h2>
               <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 2 }}>
-                {isIos
-                  ? 'iPhone & iPad • Safari'
+                {isInstalled
+                  ? 'Application déjà installée'
+                  : isIos
+                  ? 'iPhone & iPad • Alternative Safari'
                   : isAndroid
-                  ? 'Android • Chrome / APK officiel'
-                  : 'Ordinateur • Navigateur'}
+                  ? 'Android Chrome • PWA & APK officiel'
+                  : 'Ordinateur • Installation PWA'}
               </p>
             </div>
           </div>
@@ -63,108 +131,148 @@ export function InstallAppModal({ platform, onClose }: InstallAppModalProps) {
           </button>
         </div>
 
-        {isIos ? (
-          <>
-            {platform === 'ios-other' && (
-              <div
-                className="card-elevated"
-                style={{
-                  borderColor: 'rgba(245,170,60,0.6)',
-                  background: 'rgba(245,170,60,0.12)',
-                  display: 'flex',
-                  alignItems: 'flex-start',
-                  gap: 10,
-                  fontSize: '0.8rem',
-                }}
-              >
-                <Compass size={19} color="var(--warning)" style={{ flexShrink: 0, marginTop: 1 }} />
-                <span>
-                  Pour la meilleure expérience sur iPhone et iPad, ouvrez cette page dans{' '}
-                  <strong style={{ color: '#fff' }}>Safari</strong> puis suivez les étapes ci-dessous.
-                </span>
+        {isInstalled ? (
+          <div
+            className="card-elevated"
+            style={{
+              borderColor: 'rgba(45,212,127,0.6)',
+              background: 'rgba(45,212,127,0.12)',
+              display: 'flex',
+              alignItems: 'flex-start',
+              gap: 12,
+            }}
+          >
+            <CheckCircle2 size={22} color="var(--success)" style={{ flexShrink: 0, marginTop: 2 }} />
+            <div>
+              <div style={{ fontWeight: 800, fontSize: '0.92rem', color: '#fff' }}>
+                Fantasy Ligue Tunisienne est déjà installée
               </div>
-            )}
-
-            <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)', lineHeight: 1.45 }}>
-              Ajoutez <strong style={{ color: '#fff' }}>Fantasy Ligue Tunisienne</strong> sur votre
-              écran d’accueil pour y accéder en plein écran comme une vraie application :
-            </p>
-
-            <div style={{ display: 'grid', gap: 10 }}>
-              <StepRow
-                number={1}
-                icon={<Share size={19} color="var(--gold)" />}
-                title="Touchez le bouton Partager"
-                desc="L’icône avec un carré et une flèche vers le haut dans la barre Safari (en bas sur iPhone, en haut sur iPad)."
-              />
-              <StepRow
-                number={2}
-                icon={<PlusSquare size={19} color="var(--gold)" />}
-                title="Sélectionnez « Sur l’écran d’accueil »"
-                desc="Faites défiler le menu vers le bas et touchez « Sur l’écran d’accueil » (Add to Home Screen)."
-              />
-              <StepRow
-                number={3}
-                icon={<CheckCircle2 size={19} color="var(--success)" />}
-                title="Touchez « Ajouter »"
-                desc="Confirmez en haut à droite. L’icône Fantasy L1 apparaîtra immédiatement sur votre écran."
-              />
+              <div style={{ fontSize: '0.79rem', color: 'var(--text-muted)', lineHeight: 1.45, marginTop: 3 }}>
+                Vous pouvez ouvrir l’application directement depuis votre écran d’accueil en mode
+                plein écran.
+              </div>
             </div>
-          </>
-        ) : isAndroid ? (
+          </div>
+        ) : canPromptNative ? (
           <>
-            <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)', lineHeight: 1.45 }}>
-              Installez <strong style={{ color: '#fff' }}>Fantasy Ligue Tunisienne</strong> sur
-              votre appareil Android en deux gestes :
-            </p>
-
-            <div style={{ display: 'grid', gap: 10 }}>
-              <StepRow
-                number={1}
-                icon={<MoreVertical size={19} color="var(--gold)" />}
-                title="Ouvrez le menu du navigateur (⋮)"
-                desc="Appuyez sur les trois points en haut à droite de Chrome ou Edge."
-              />
-              <StepRow
-                number={2}
-                icon={<Smartphone size={19} color="var(--gold)" />}
-                title="Touchez « Installer l’application »"
-                desc="Ou « Ajouter à l’écran d’accueil », puis confirmez l’installation."
-              />
+            <div
+              className="card-elevated"
+              style={{
+                borderColor: 'rgba(242,201,76,0.58)',
+                background: 'rgba(242,201,76,0.1)',
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: 12,
+              }}
+            >
+              <Smartphone size={22} color="var(--gold)" style={{ flexShrink: 0, marginTop: 2 }} />
+              <div>
+                <div style={{ fontWeight: 800, fontSize: '0.92rem', color: '#fff' }}>
+                  Installation native prête
+                </div>
+                <div style={{ fontSize: '0.79rem', color: 'var(--text-muted)', lineHeight: 1.45, marginTop: 3 }}>
+                  Appuyez sur le bouton ci-dessous pour ouvrir directement la fenêtre native
+                  « Installer » du navigateur.
+                </div>
+              </div>
             </div>
 
-            <a
-              href={OFFICIAL_ANDROID_UPDATE_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn btn-royal"
-              style={{ width: '100%', textDecoration: 'none' }}
+            <button
+              className="btn btn-gold"
+              onClick={onTriggerNativeInstall}
+              disabled={isPrompting}
+              style={{ width: '100%', minHeight: 50, fontWeight: 900, letterSpacing: '0.03em' }}
             >
-              <Download size={17} /> Télécharger l’APK officiel (GitHub Releases)
-              <ExternalLink size={15} />
-            </a>
+              <Download size={18} />
+              {isPrompting ? 'Ouverture de la fenêtre…' : 'INSTALLER MAINTENANT'}
+            </button>
           </>
         ) : (
           <>
-            <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)', lineHeight: 1.45 }}>
-              Installez <strong style={{ color: '#fff' }}>Fantasy Ligue Tunisienne</strong> sur
-              votre ordinateur pour un lancement instantané :
-            </p>
-
-            <div style={{ display: 'grid', gap: 10 }}>
-              <StepRow
-                number={1}
-                icon={<Download size={19} color="var(--gold)" />}
-                title="Cliquez sur l’icône d’installation"
-                desc="Dans la barre d’adresse de Chrome, Edge ou Brave, ou dans le menu du navigateur."
-              />
-              <StepRow
-                number={2}
-                icon={<CheckCircle2 size={19} color="var(--success)" />}
-                title="Confirmez « Installer »"
-                desc="L’application s’ouvrira dans sa propre fenêtre plein écran."
-              />
+            <div
+              className="card-elevated"
+              style={{
+                borderColor: 'rgba(245,170,60,0.55)',
+                background: 'rgba(245,170,60,0.1)',
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: 12,
+              }}
+            >
+              <AlertCircle size={21} color="var(--warning)" style={{ flexShrink: 0, marginTop: 2 }} />
+              <div>
+                <div style={{ fontWeight: 800, fontSize: '0.9rem', color: '#fff' }}>
+                  {reasonCopy.title}
+                </div>
+                <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', lineHeight: 1.45, marginTop: 3 }}>
+                  {reasonCopy.description}
+                </div>
+              </div>
             </div>
+
+            {!isIos && (
+              <button
+                className="btn btn-gold"
+                onClick={onRetryCheck}
+                disabled={isPrompting}
+                style={{ width: '100%', minHeight: 48, fontWeight: 900 }}
+              >
+                <RefreshCw size={17} />
+                Réessayer l’installation directe
+              </button>
+            )}
+
+            {isIos && (
+              <div style={{ display: 'grid', gap: 10 }}>
+                {platform === 'ios-other' && (
+                  <div
+                    className="card-elevated"
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 10,
+                      fontSize: '0.78rem',
+                      color: 'var(--gold-soft)',
+                    }}
+                  >
+                    <Compass size={18} color="var(--gold)" style={{ flexShrink: 0 }} />
+                    <span>Ouvrez d’abord cette page dans Safari pour pouvoir l’ajouter.</span>
+                  </div>
+                )}
+                <div className="card-elevated" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <Share size={19} color="var(--gold)" style={{ flexShrink: 0 }} />
+                  <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', lineHeight: 1.4 }}>
+                    1. Touchez <strong style={{ color: '#fff' }}>Partager</strong> dans Safari.
+                  </span>
+                </div>
+                <div className="card-elevated" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <PlusSquare size={19} color="var(--gold)" style={{ flexShrink: 0 }} />
+                  <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', lineHeight: 1.4 }}>
+                    2. Choisissez <strong style={{ color: '#fff' }}>Sur l’écran d’accueil</strong> puis{' '}
+                    <strong style={{ color: '#fff' }}>Ajouter</strong>.
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {isAndroid && (
+              <a
+                href={OFFICIAL_ANDROID_UPDATE_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-royal"
+                style={{
+                  width: '100%',
+                  minHeight: 48,
+                  textDecoration: 'none',
+                  borderColor: 'rgba(242,201,76,0.42)',
+                }}
+              >
+                <Download size={17} color="var(--gold)" />
+                <span>Solution alternative : Télécharger l’APK officiel</span>
+                <ExternalLink size={15} />
+              </a>
+            )}
           </>
         )}
 
@@ -182,66 +290,9 @@ export function InstallAppModal({ platform, onClose }: InstallAppModalProps) {
           <span>Votre compte Google, votre équipe et vos points restent synchronisés.</span>
         </div>
 
-        <button className="btn btn-gold" onClick={onClose} style={{ width: '100%' }}>
-          Compris
+        <button className="btn btn-ghost" onClick={onClose} style={{ width: '100%', minHeight: 44 }}>
+          Fermer
         </button>
-      </div>
-    </div>
-  );
-}
-
-function StepRow({
-  number,
-  icon,
-  title,
-  desc,
-}: {
-  number: number;
-  icon: JSX.Element;
-  title: string;
-  desc: string;
-}) {
-  return (
-    <div
-      className="card-elevated"
-      style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}
-    >
-      <div
-        className="icon-medallion"
-        style={{
-          width: 40,
-          height: 40,
-          background: 'rgba(240,194,75,0.16)',
-          border: '1px solid rgba(240,194,75,0.42)',
-          position: 'relative',
-        }}
-      >
-        {icon}
-        <span
-          style={{
-            position: 'absolute',
-            top: -5,
-            left: -5,
-            width: 18,
-            height: 18,
-            borderRadius: '50%',
-            background: 'var(--gold)',
-            color: '#0b162a',
-            fontSize: '0.66rem',
-            fontWeight: 900,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          {number}
-        </span>
-      </div>
-      <div style={{ minWidth: 0 }}>
-        <div style={{ fontWeight: 800, fontSize: '0.86rem', color: '#fff' }}>{title}</div>
-        <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', lineHeight: 1.4, marginTop: 2 }}>
-          {desc}
-        </div>
       </div>
     </div>
   );

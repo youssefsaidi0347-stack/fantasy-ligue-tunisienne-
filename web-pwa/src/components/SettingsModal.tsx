@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { Cloud, Download, LogOut, Music, Music2, Play, ShieldAlert, Upload, UserCheck, Volume2, X } from 'lucide-react';
+import { CheckCircle2, Cloud, Download, LogOut, Music, Music2, Play, ShieldAlert, Upload, UserCheck, Volume2, X } from 'lucide-react';
 import type { AudioPlaybackStatus, AudioPrefs } from '../types';
 import { BUNDLED_AUDIO_FILENAME, BUNDLED_AUDIO_TITLE } from '../services/audio';
 
@@ -10,6 +10,8 @@ interface SettingsModalProps {
   userEmail?: string | null;
   cloudSyncStatus?: string | null;
   isAdmin?: boolean;
+  isInstalled?: boolean;
+  isPromptingInstall?: boolean;
   onOpenVersionAdmin?: () => void;
   onOpenPlayersAdmin?: () => void;
   onInstallClick?: () => void;
@@ -28,6 +30,8 @@ export function SettingsModal({
   userEmail,
   cloudSyncStatus,
   isAdmin,
+  isInstalled = false,
+  isPromptingInstall = false,
   onOpenVersionAdmin,
   onOpenPlayersAdmin,
   onInstallClick,
@@ -228,18 +232,40 @@ export function SettingsModal({
           </div>
         )}
 
-        {onInstallClick && (
+        {isInstalled ? (
+          <div
+            role="status"
+            style={{
+              width: '100%',
+              minHeight: 46,
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 8,
+              borderRadius: 12,
+              background: 'rgba(45,212,127,0.14)',
+              border: '1px solid rgba(45,212,127,0.48)',
+              color: 'var(--success)',
+              fontWeight: 800,
+              fontSize: '0.84rem',
+              letterSpacing: '0.04em',
+            }}
+          >
+            <CheckCircle2 size={18} /> APP INSTALLÉE
+          </div>
+        ) : onInstallClick ? (
           <button
             className="btn btn-gold"
+            disabled={isPromptingInstall}
             style={{ width: '100%', fontWeight: 900, letterSpacing: '0.04em' }}
             onClick={() => {
               onClose();
               onInstallClick();
             }}
           >
-            <Download size={18} /> INSTALL APP
+            <Download size={18} /> {isPromptingInstall ? 'OUVERTURE…' : 'INSTALL APP'}
           </button>
-        )}
+        ) : null}
       </div>
     </div>
   );
