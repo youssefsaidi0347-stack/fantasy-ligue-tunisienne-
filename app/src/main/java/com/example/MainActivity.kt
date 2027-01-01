@@ -15,8 +15,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(Color.parseColor("#172B4D")),
-            navigationBarStyle = SystemBarStyle.dark(Color.parseColor("#101F39")),
+            statusBarStyle = SystemBarStyle.dark(Color.parseColor("#050C19")),
+            navigationBarStyle = SystemBarStyle.dark(Color.parseColor("#091529")),
         )
         setContent {
             FantasyLigueTheme {

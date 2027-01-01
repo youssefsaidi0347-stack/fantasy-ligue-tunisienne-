@@ -1,7 +1,8 @@
-const CACHE_NAME = 'fantasy-l1-tn-v16';
+const CACHE_NAME = 'fantasy-l1-tn-v17';
 const BASE = '/fantasy-ligue-tunisienne-/';
 const APP_SHELL = [
   BASE,
+  `${BASE}index.html`,
   `${BASE}manifest.json`,
   `${BASE}favicon.ico`,
   `${BASE}apple-touch-icon.png`,
@@ -67,11 +68,19 @@ self.addEventListener('message', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-    )
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+      )
+      .then(() => self.clients.claim())
+      .then(() => self.clients.matchAll({ type: 'window', includeUncontrolled: true }))
+      .then((clients) => {
+        for (const client of clients) {
+          client.postMessage({ type: 'SW_UPDATED', cache: CACHE_NAME });
+        }
+      })
   );
-  self.clients.claim();
 });
 
 self.addEventListener('fetch', (event) => {

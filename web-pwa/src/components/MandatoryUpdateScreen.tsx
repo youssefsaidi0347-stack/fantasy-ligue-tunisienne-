@@ -49,39 +49,66 @@ export function MandatoryUpdateScreen({
       aria-modal="true"
       aria-label="Mise à jour obligatoire"
       style={{
+        position: 'relative',
         minHeight: '100dvh',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
         padding: '24px 16px',
-        background:
-          'radial-gradient(circle at top, rgba(240,194,75,0.16), transparent 45%), linear-gradient(180deg, #0d1a31 0%, #172b4d 55%, #1d355b 100%)',
+        overflow: 'hidden',
+        background: '#050c19',
       }}
     >
-      <div
-        className="card"
+      <img
+        src={`${base}images/hero_stadium.jpg`}
+        alt=""
+        aria-hidden="true"
         style={{
+          position: 'absolute',
+          inset: 0,
+          width: '100%',
+          height: '100%',
+          objectFit: 'cover',
+          filter: 'saturate(1.14) brightness(0.36)',
+        }}
+      />
+      <div
+        aria-hidden="true"
+        style={{
+          position: 'absolute',
+          inset: 0,
+          background:
+            'radial-gradient(ellipse 52% 38% at 15% 6%, rgba(168,210,255,0.24), transparent 62%), radial-gradient(ellipse 52% 38% at 85% 6%, rgba(253,230,158,0.22), transparent 62%), linear-gradient(180deg, rgba(5,12,25,0.5) 0%, rgba(5,12,25,0.96) 100%)',
+        }}
+      />
+      <div
+        className="card card-gold"
+        style={{
+          position: 'relative',
+          zIndex: 1,
           width: '100%',
           maxWidth: 460,
           padding: 28,
-          borderRadius: 24,
-          border: '1.5px solid rgba(240,194,75,0.65)',
-          background: 'rgba(16, 31, 57, 0.96)',
-          boxShadow: '0 24px 60px rgba(0, 0, 0, 0.5)',
+          borderRadius: 26,
+          border: '1.5px solid rgba(242,201,76,0.68)',
+          background: 'linear-gradient(180deg, rgba(14,29,56,0.94) 0%, rgba(6,15,30,0.97) 100%)',
+          boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.18), 0 26px 64px rgba(0, 0, 0, 0.65)',
           textAlign: 'center',
         }}
       >
         <div
+          className="logo-float"
           style={{
-            width: 82,
-            height: 82,
+            width: 88,
+            height: 88,
             margin: '0 auto 16px',
             borderRadius: '50%',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            background: 'rgba(25, 48, 86, 0.9)',
+            background: 'radial-gradient(circle at 50% 35%, rgba(242,201,76,0.22), rgba(9,21,41,0.96) 72%)',
             border: '2px solid var(--gold)',
+            boxShadow: '0 0 24px rgba(242,201,76,0.22)',
             padding: 12,
           }}
         >
@@ -232,39 +259,66 @@ export function VersionCheckGateScreen({
       aria-live="polite"
       aria-label="Vérification de version"
       style={{
+        position: 'relative',
         minHeight: '100dvh',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
         padding: '24px 16px',
-        background:
-          'radial-gradient(circle at top, rgba(240,194,75,0.14), transparent 45%), linear-gradient(180deg, #0d1a31 0%, #172b4d 55%, #1d355b 100%)',
+        overflow: 'hidden',
+        background: '#050c19',
       }}
     >
-      <div
-        className="card"
+      <img
+        src={`${base}images/hero_stadium.jpg`}
+        alt=""
+        aria-hidden="true"
         style={{
+          position: 'absolute',
+          inset: 0,
+          width: '100%',
+          height: '100%',
+          objectFit: 'cover',
+          filter: 'saturate(1.14) brightness(0.36)',
+        }}
+      />
+      <div
+        aria-hidden="true"
+        style={{
+          position: 'absolute',
+          inset: 0,
+          background:
+            'radial-gradient(ellipse 52% 38% at 15% 6%, rgba(168,210,255,0.24), transparent 62%), radial-gradient(ellipse 52% 38% at 85% 6%, rgba(253,230,158,0.22), transparent 62%), linear-gradient(180deg, rgba(5,12,25,0.52) 0%, rgba(5,12,25,0.96) 100%)',
+        }}
+      />
+      <div
+        className="card card-gold"
+        style={{
+          position: 'relative',
+          zIndex: 1,
           width: '100%',
           maxWidth: 420,
           padding: 28,
-          borderRadius: 24,
-          border: `1.5px solid ${errorMessage ? 'rgba(239,90,90,0.65)' : 'rgba(240,194,75,0.55)'}`,
-          background: 'rgba(16, 31, 57, 0.96)',
-          boxShadow: '0 24px 60px rgba(0, 0, 0, 0.5)',
+          borderRadius: 26,
+          border: `1.5px solid ${errorMessage ? 'rgba(239,90,90,0.68)' : 'rgba(242,201,76,0.62)'}`,
+          background: 'linear-gradient(180deg, rgba(14,29,56,0.94) 0%, rgba(6,15,30,0.97) 100%)',
+          boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.18), 0 26px 64px rgba(0, 0, 0, 0.65)',
           textAlign: 'center',
         }}
       >
         <div
+          className="logo-float"
           style={{
-            width: 76,
-            height: 76,
-            margin: '0 auto 16px',
+            width: 82,
+            height: 82,
+            margin: '0 auto 14px',
             borderRadius: '50%',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            background: 'rgba(25, 48, 86, 0.9)',
+            background: 'radial-gradient(circle at 50% 35%, rgba(242,201,76,0.22), rgba(9,21,41,0.96) 72%)',
             border: '2px solid var(--gold)',
+            boxShadow: '0 0 24px rgba(242,201,76,0.22)',
             padding: 12,
           }}
         >
@@ -274,6 +328,7 @@ export function VersionCheckGateScreen({
             style={{ width: '100%', height: '100%', objectFit: 'contain' }}
           />
         </div>
+        <div className="hero-gold-rule" style={{ margin: '0 auto 16px' }} />
 
         {errorMessage && !isChecking ? (
           <>

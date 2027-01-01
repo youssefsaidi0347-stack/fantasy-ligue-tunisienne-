@@ -96,27 +96,91 @@ fun AuthScreen(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(NavyDeep, NavyBackground, RoyalBlue.copy(alpha = 0.8f)),
-                )
-            )
-            .windowInsetsPadding(WindowInsets.safeDrawing),
+            .background(androidx.compose.ui.graphics.Color(0xFF050C19)),
     ) {
+        Image(
+            painter = painterResource(id = R.drawable.img_hero_stadium_1798407399483),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+        // Dark stadium scrim + dual 2D radial floodlights (zero 3D)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            androidx.compose.ui.graphics.Color(0xCC050C19),
+                            androidx.compose.ui.graphics.Color(0xE0050C19),
+                            androidx.compose.ui.graphics.Color(0xF5050C19),
+                        )
+                    )
+                ),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            androidx.compose.ui.graphics.Color(0x3DA8D2FF),
+                            androidx.compose.ui.graphics.Color.Transparent,
+                        ),
+                        center = androidx.compose.ui.geometry.Offset(140f, 120f),
+                        radius = 680f,
+                    )
+                ),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            GoldSoft.copy(alpha = 0.22f),
+                            androidx.compose.ui.graphics.Color.Transparent,
+                        ),
+                        center = androidx.compose.ui.geometry.Offset(920f, 120f),
+                        radius = 640f,
+                    )
+                ),
+        )
+
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 460.dp)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 32.dp),
+                .padding(horizontal = 24.dp, vertical = 28.dp),
         ) {
             Surface(
+                color = GoldAccent.copy(alpha = 0.16f),
+                shape = RoundedCornerShape(50),
+                border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.58f)),
+            ) {
+                Text(
+                    text = "SAISON 2026–2027 • 16 CLUBS • 477 JOUEURS",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.ExtraBold,
+                    ),
+                    color = GoldSoft,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                )
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Surface(
                 shape = CircleShape,
-                color = NavySurfaceElevated,
+                color = NavyDeep.copy(alpha = 0.96f),
                 border = BorderStroke(2.dp, GoldAccent),
-                modifier = Modifier.size(92.dp),
+                shadowElevation = 8.dp,
+                modifier = Modifier.size(96.dp),
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.img_ligue1_main_logo),
@@ -128,7 +192,25 @@ fun AuthScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Box(
+                modifier = Modifier
+                    .width(64.dp)
+                    .height(2.dp)
+                    .clip(RoundedCornerShape(1.dp))
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(
+                                androidx.compose.ui.graphics.Color.Transparent,
+                                GoldAccent,
+                                androidx.compose.ui.graphics.Color.Transparent,
+                            )
+                        )
+                    ),
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
 
             Text(
                 text = stringResource(R.string.app_name).uppercase(),
@@ -144,12 +226,13 @@ fun AuthScreen(
                 textAlign = TextAlign.Center,
             )
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(22.dp))
 
             Surface(
-                color = NavySurface.copy(alpha = 0.94f),
-                shape = RoundedCornerShape(22.dp),
-                border = BorderStroke(1.dp, BorderSubtle),
+                color = NavyDeep.copy(alpha = 0.93f),
+                shape = RoundedCornerShape(24.dp),
+                border = BorderStroke(1.5.dp, GoldAccent.copy(alpha = 0.58f)),
+                shadowElevation = 10.dp,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(

@@ -44,7 +44,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -94,28 +97,26 @@ fun MandatoryUpdateScreen(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(NavyDeep, NavyBackground, RoyalBlue.copy(alpha = 0.85f)),
-                )
-            )
-            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .background(Color(0xFF050C19))
             .testTag("mandatory_update_screen"),
     ) {
+        StadiumNightBackdrop2D()
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 460.dp)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp, vertical = 28.dp),
         ) {
             Surface(
                 shape = CircleShape,
-                color = NavySurfaceElevated,
+                color = NavyDeep.copy(alpha = 0.96f),
                 border = BorderStroke(2.dp, GoldAccent),
-                modifier = Modifier.size(88.dp),
+                shadowElevation = 8.dp,
+                modifier = Modifier.size(92.dp),
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.img_ligue1_main_logo),
@@ -127,12 +128,27 @@ fun MandatoryUpdateScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Box(
+                modifier = Modifier
+                    .width(64.dp)
+                    .height(2.dp)
+                    .clip(RoundedCornerShape(1.dp))
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(Color.Transparent, GoldAccent, Color.Transparent),
+                        )
+                    ),
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
 
             Surface(
-                color = NavySurface.copy(alpha = 0.96f),
-                shape = RoundedCornerShape(22.dp),
-                border = BorderStroke(1.5.dp, GoldAccent.copy(alpha = 0.65f)),
+                color = NavyDeep.copy(alpha = 0.94f),
+                shape = RoundedCornerShape(24.dp),
+                border = BorderStroke(1.5.dp, GoldAccent.copy(alpha = 0.68f)),
+                shadowElevation = 10.dp,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
@@ -364,24 +380,22 @@ fun VersionCheckGateScreen(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(NavyDeep, NavyBackground, RoyalBlue.copy(alpha = 0.85f)),
-                )
-            )
-            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .background(Color(0xFF050C19))
             .testTag("version_check_gate_screen"),
     ) {
+        StadiumNightBackdrop2D()
         Surface(
-            color = NavySurface.copy(alpha = 0.96f),
-            shape = RoundedCornerShape(22.dp),
+            color = NavyDeep.copy(alpha = 0.94f),
+            shape = RoundedCornerShape(24.dp),
             border = BorderStroke(
                 1.5.dp,
-                if (errorMessage != null) ErrorRed.copy(alpha = 0.65f) else GoldAccent.copy(alpha = 0.55f),
+                if (errorMessage != null) ErrorRed.copy(alpha = 0.68f) else GoldAccent.copy(alpha = 0.62f),
             ),
+            shadowElevation = 10.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 420.dp)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(horizontal = 24.dp),
         ) {
             Column(
@@ -391,9 +405,10 @@ fun VersionCheckGateScreen(
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = NavySurfaceElevated,
+                    color = NavyDeep.copy(alpha = 0.96f),
                     border = BorderStroke(2.dp, GoldAccent),
-                    modifier = Modifier.size(76.dp),
+                    shadowElevation = 6.dp,
+                    modifier = Modifier.size(82.dp),
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.img_ligue1_main_logo),
@@ -404,6 +419,17 @@ fun VersionCheckGateScreen(
                             .padding(12.dp),
                     )
                 }
+                Box(
+                    modifier = Modifier
+                        .width(56.dp)
+                        .height(2.dp)
+                        .clip(RoundedCornerShape(1.dp))
+                        .background(
+                            Brush.horizontalGradient(
+                                colors = listOf(Color.Transparent, GoldAccent, Color.Transparent),
+                            )
+                        ),
+                )
 
                 if (errorMessage == null || isChecking) {
                     CircularProgressIndicator(
@@ -465,3 +491,49 @@ fun VersionCheckGateScreen(
     }
 }
 
+@Composable
+private fun StadiumNightBackdrop2D() {
+    Box(modifier = Modifier.fillMaxSize()) {
+        Image(
+            painter = painterResource(id = R.drawable.img_hero_stadium_1798407399483),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color(0xCC050C19),
+                            Color(0xE0050C19),
+                            Color(0xF5050C19),
+                        )
+                    )
+                ),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(Color(0x3DA8D2FF), Color.Transparent),
+                        center = Offset(140f, 120f),
+                        radius = 680f,
+                    )
+                ),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(GoldSoft.copy(alpha = 0.22f), Color.Transparent),
+                        center = Offset(920f, 120f),
+                        radius = 640f,
+                    )
+                ),
+        )
+    }
+}

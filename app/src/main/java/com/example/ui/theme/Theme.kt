@@ -36,7 +36,7 @@ private val FantasyColorScheme = darkColorScheme(
 )
 
 private object ColorTokens {
-    val GoldContainer = androidx.compose.ui.graphics.Color(0xFF3E351F)
+    val GoldContainer = androidx.compose.ui.graphics.Color(0xFF3A2F12)
 }
 
 val AppShapes = Shapes(

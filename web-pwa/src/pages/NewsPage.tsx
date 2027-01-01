@@ -105,11 +105,10 @@ export function NewsPage({ userEmail, onToast }: NewsPageProps) {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       {/* Header Banner */}
       <section
-        className="card"
+        className="card card-gold"
         style={{
-          borderColor: 'rgba(240,194,75,0.52)',
           background:
-            'linear-gradient(110deg, rgba(13,26,48,0.96) 0%, rgba(41,73,120,0.72) 55%, rgba(13,26,48,0.96) 100%)',
+            'linear-gradient(110deg, rgba(9,21,41,0.96) 0%, rgba(28,53,94,0.78) 55%, rgba(9,21,41,0.96) 100%)',
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>

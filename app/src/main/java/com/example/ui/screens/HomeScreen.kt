@@ -178,77 +178,158 @@ fun HomeScreen(
             }
         }
 
-        // Centered Main Ligue 1 Logo Showcase
+        // Unified Illuminated Night Stadium Hero (Premium 2D Broadcast)
         item {
             Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = NavyDeep,
-                border = BorderStroke(1.2.dp, GoldAccent.copy(alpha = 0.72f)),
-                shadowElevation = 6.dp,
+                shape = RoundedCornerShape(26.dp),
+                color = Color(0xFF050C19),
+                border = BorderStroke(1.5.dp, GoldAccent.copy(alpha = 0.72f)),
+                shadowElevation = 10.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("home_logo_showcase_card"),
             ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(
-                            Brush.radialGradient(
-                                colors = listOf(
-                                    GoldAccent.copy(alpha = 0.22f),
-                                    RoyalBlue.copy(alpha = 0.36f),
-                                    NavyDeep,
-                                ),
-                                radius = 500f,
-                            )
-                        )
-                        .padding(horizontal = 20.dp, vertical = 20.dp),
-                ) {
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    // Full-bleed night stadium backdrop (matched height to inner content)
+                    AppDrawableImage(
+                        resId = R.drawable.img_hero_stadium_1798407399483,
+                        contentDescription = stringResource(R.string.cd_hero_stadium),
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.matchParentSize(),
+                    )
+                    // Deep obsidian broadcast scrim
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color(0x99050C19),
+                                        Color(0xBF050C19),
+                                        Color(0xEB050C19),
+                                    )
+                                )
+                            ),
+                    )
+                    // Dual 2D stadium floodlight glows (zero 3D)
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .background(
+                                Brush.radialGradient(
+                                    colors = listOf(
+                                        Color(0x40A8D2FF),
+                                        Color.Transparent,
+                                    ),
+                                    center = androidx.compose.ui.geometry.Offset(80f, 30f),
+                                    radius = 520f,
+                                )
+                            ),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .background(
+                                Brush.radialGradient(
+                                    colors = listOf(
+                                        GoldSoft.copy(alpha = 0.28f),
+                                        Color.Transparent,
+                                    ),
+                                    center = androidx.compose.ui.geometry.Offset(960f, 40f),
+                                    radius = 540f,
+                                )
+                            ),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .background(
+                                Brush.radialGradient(
+                                    colors = listOf(
+                                        Color(0x28E02835),
+                                        Color.Transparent,
+                                    ),
+                                    center = androidx.compose.ui.geometry.Offset(980f, 520f),
+                                    radius = 520f,
+                                )
+                            ),
+                    )
+
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 18.dp),
                     ) {
+                        // Top season & matchweek pill row
                         Row(
+                            horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            HorizontalDivider(
-                                modifier = Modifier.weight(1f),
-                                thickness = 1.dp,
-                                color = GoldAccent.copy(alpha = 0.4f),
-                            )
-                            Text(
-                                text = "SAISON 2026-2027 • OFFICIEL",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 1.2.sp,
-                                ),
-                                color = GoldSoft,
-                                maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 10.dp),
-                            )
-                            HorizontalDivider(
-                                modifier = Modifier.weight(1f),
-                                thickness = 1.dp,
-                                color = GoldAccent.copy(alpha = 0.4f),
+                            Surface(
+                                color = Color(0xCC091529),
+                                shape = RoundedCornerShape(50),
+                                border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.62f)),
+                            ) {
+                                Text(
+                                    text = "SAISON 2026–2027 • OFFICIEL",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.ExtraBold,
+                                        letterSpacing = 0.9.sp,
+                                    ),
+                                    color = GoldSoft,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                )
+                            }
+                            Surface(
+                                color = GoldAccent.copy(alpha = 0.2f),
+                                shape = RoundedCornerShape(50),
+                                border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.72f)),
+                            ) {
+                                Text(
+                                    text = "J${state.selectedMatchweek} • ${state.formation.displayName}",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.ExtraBold,
+                                    ),
+                                    color = GoldSoft,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
+
+                        // Centered official crest with subtle radial halo
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .background(
+                                    Brush.radialGradient(
+                                        colors = listOf(
+                                            GoldAccent.copy(alpha = 0.26f),
+                                            Color.Transparent,
+                                        ),
+                                        radius = 240f,
+                                    )
+                                )
+                                .padding(vertical = 2.dp),
+                        ) {
+                            Image(
+                                painter = painterResource(R.drawable.img_ligue1_main_logo),
+                                contentDescription = stringResource(R.string.cd_app_logo),
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .size(width = 128.dp, height = 160.dp)
+                                    .testTag("home_main_logo"),
                             )
                         }
 
-                        Image(
-                            painter = painterResource(R.drawable.img_ligue1_main_logo),
-                            contentDescription = stringResource(R.string.cd_app_logo),
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier
-                                .size(width = 152.dp, height = 200.dp)
-                                .testTag("home_main_logo"),
-                        )
-
+                        // Signature gold divider rule
                         Box(
                             modifier = Modifier
-                                .width(56.dp)
+                                .width(72.dp)
                                 .height(2.dp)
                                 .clip(RoundedCornerShape(1.dp))
                                 .background(
@@ -262,15 +343,16 @@ fun HomeScreen(
                                 ),
                         )
 
+                        // Team name
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             Text(
-                                text = stringResource(R.string.app_name).uppercase(),
-                                style = MaterialTheme.typography.titleLarge.copy(
+                                text = state.userTeam?.teamName ?: "Mon Équipe",
+                                style = MaterialTheme.typography.headlineMedium.copy(
                                     fontWeight = FontWeight.ExtraBold,
-                                    letterSpacing = 0.8.sp,
+                                    letterSpacing = 0.4.sp,
                                 ),
                                 color = TextWhite,
                                 textAlign = TextAlign.Center,
@@ -288,139 +370,84 @@ fun HomeScreen(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                    }
-                }
-            }
-        }
 
-        // Hero Stadium Banner with team snapshot
-        item {
-            Surface(
-                shape = RoundedCornerShape(22.dp),
-                border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.45f)),
-                color = NavyDeep,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(16f / 9.2f),
-            ) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    AppDrawableImage(
-                        resId = R.drawable.img_hero_stadium_1798407399483,
-                        contentDescription = stringResource(R.string.cd_hero_stadium),
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.horizontalGradient(
-                                    colors = listOf(
-                                        NavyDeep.copy(alpha = 0.96f),
-                                        NavyBackground.copy(alpha = 0.76f),
-                                        NavyDeep.copy(alpha = 0.22f),
-                                    )
-                                )
-                            ),
-                    )
-                    // Subtle dual 2D stadium floodlight glows (zero 3D)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.radialGradient(
-                                    colors = listOf(
-                                        GoldSoft.copy(alpha = 0.18f),
-                                        Color.Transparent,
-                                    ),
-                                    center = androidx.compose.ui.geometry.Offset(0f, 0f),
-                                    radius = 520f,
-                                )
-                            ),
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.radialGradient(
-                                    colors = listOf(
-                                        Color(0xFFE02835).copy(alpha = 0.16f),
-                                        Color.Transparent,
-                                    ),
-                                    center = androidx.compose.ui.geometry.Offset(1200f, 80f),
-                                    radius = 560f,
-                                )
-                            ),
-                    )
-                    Column(
-                        verticalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(16.dp),
-                    ) {
-                        Surface(
-                            color = GoldAccent.copy(alpha = 0.2f),
-                            shape = RoundedCornerShape(20.dp),
-                            border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.65f)),
+                        // 3-column broadcast KPI tiles
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Text(
-                                text = "Journée ${state.selectedMatchweek} • Formation ${state.formation.displayName}",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = GoldSoft,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                            )
-                        }
-
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                text = state.userTeam?.teamName ?: "Mon Équipe",
-                                style = MaterialTheme.typography.headlineLarge,
-                                color = TextWhite,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                                verticalAlignment = Alignment.Bottom,
+                            Surface(
+                                color = Color(0xCC0B1A33),
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.45f)),
+                                modifier = Modifier.weight(1f),
                             ) {
-                                Column {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
+                                ) {
                                     Text(
                                         text = if (state.hasVerifiedPoints) "${state.totalPoints}" else "À vérif.",
-                                        style = if (state.hasVerifiedPoints) {
-                                            MaterialTheme.typography.displayMedium
-                                        } else {
-                                            MaterialTheme.typography.headlineMedium
-                                        },
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
                                         color = GoldAccent,
+                                        maxLines = 1,
                                     )
                                     Text(
                                         text = "Points totaux",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = TextMuted,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
-                                Column {
+                            }
+                            Surface(
+                                color = Color(0xCC0B1A33),
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.dp, BorderSubtle.copy(alpha = 0.85f)),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
+                                ) {
                                     Text(
                                         text = if (state.userGlobalRank > 0) "#${state.userGlobalRank}" else "-",
-                                        style = MaterialTheme.typography.headlineLarge,
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
                                         color = TextWhite,
+                                        maxLines = 1,
                                     )
                                     Text(
                                         text = "Rang global",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = TextMuted,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
-                                Column {
+                            }
+                            Surface(
+                                color = Color(0xCC0B1A33),
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.dp, SuccessGreen.copy(alpha = 0.45f)),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
+                                ) {
                                     Text(
                                         text = BudgetFormatter.formatCompactTnd(state.budgetRemainingTnd),
-                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
                                         color = SuccessGreen,
+                                        maxLines = 1,
                                     )
                                     Text(
                                         text = "Restant",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = TextMuted,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                             }

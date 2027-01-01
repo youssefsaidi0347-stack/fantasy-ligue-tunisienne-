@@ -7,8 +7,8 @@
   "scope": "/fantasy-ligue-tunisienne-/",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#172B4D",
-  "theme_color": "#172B4D",
+  "background_color": "#050C19",
+  "theme_color": "#050C19",
   "categories": ["sports", "games"],
   "icons": [
     {

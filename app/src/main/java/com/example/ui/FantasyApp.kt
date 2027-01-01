@@ -33,7 +33,9 @@ import androidx.compose.material.icons.rounded.SportsSoccer
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -60,6 +62,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -340,39 +343,45 @@ private fun AuthenticatedFantasyApp(
             },
             bottomBar = {
                 if (!useNavRail && !isSecondaryRoute) {
-                    NavigationBar(
-                        containerColor = NavyDeep,
-                        contentColor = TextWhite,
-                        tonalElevation = 0.dp,
-                    ) {
-                        primaryTabs.forEach { tab ->
-                            val selected = currentRoute == tab.route
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = { navigateTopLevel(tab.route) },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                        contentDescription = tab.label,
-                                    )
-                                },
-                                label = {
-                                    Text(
-                                        text = tab.label,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    )
-                                },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = NavyDeep,
-                                    selectedTextColor = GoldAccent,
-                                    indicatorColor = GoldAccent,
-                                    unselectedIconColor = TextMuted,
-                                    unselectedTextColor = TextMuted,
-                                ),
-                                modifier = Modifier.testTag("nav_${tab.route}"),
-                            )
+                    Column {
+                        HorizontalDivider(
+                            thickness = 1.dp,
+                            color = GoldAccent.copy(alpha = 0.30f),
+                        )
+                        NavigationBar(
+                            containerColor = Color(0xFF050C19),
+                            contentColor = TextWhite,
+                            tonalElevation = 0.dp,
+                        ) {
+                            primaryTabs.forEach { tab ->
+                                val selected = currentRoute == tab.route
+                                NavigationBarItem(
+                                    selected = selected,
+                                    onClick = { navigateTopLevel(tab.route) },
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                            contentDescription = tab.label,
+                                        )
+                                    },
+                                    label = {
+                                        Text(
+                                            text = tab.label,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        )
+                                    },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = Color(0xFF050C19),
+                                        selectedTextColor = GoldAccent,
+                                        indicatorColor = GoldAccent,
+                                        unselectedIconColor = TextMuted,
+                                        unselectedTextColor = TextMuted,
+                                    ),
+                                    modifier = Modifier.testTag("nav_${tab.route}"),
+                                )
+                            }
                         }
                     }
                 }
@@ -385,7 +394,7 @@ private fun AuthenticatedFantasyApp(
             ) {
                 if (useNavRail && !isSecondaryRoute) {
                     NavigationRail(
-                        containerColor = NavyDeep,
+                        containerColor = Color(0xFF050C19),
                         contentColor = TextWhite,
                     ) {
                         Spacer(modifier = Modifier.height(16.dp))
@@ -407,7 +416,7 @@ private fun AuthenticatedFantasyApp(
                                     )
                                 },
                                 colors = NavigationRailItemDefaults.colors(
-                                    selectedIconColor = NavyDeep,
+                                    selectedIconColor = Color(0xFF050C19),
                                     selectedTextColor = GoldAccent,
                                     indicatorColor = GoldAccent,
                                     unselectedIconColor = TextMuted,
@@ -416,6 +425,10 @@ private fun AuthenticatedFantasyApp(
                             )
                         }
                     }
+                    VerticalDivider(
+                        thickness = 1.dp,
+                        color = GoldAccent.copy(alpha = 0.28f),
+                    )
                 }
 
                 Box(

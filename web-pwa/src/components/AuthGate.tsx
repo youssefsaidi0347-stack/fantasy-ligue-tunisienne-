@@ -46,40 +46,98 @@ export function AuthGate({
   return (
     <div
       style={{
+        position: 'relative',
         minHeight: '100dvh',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
         padding: '24px 16px',
-        background:
-          'radial-gradient(circle at top, rgba(240,194,75,0.12), transparent 45%), linear-gradient(180deg, #0d1a31 0%, #172b4d 55%, #1d355b 100%)',
+        overflow: 'hidden',
+        background: '#050c19',
       }}
     >
-      <div
-        className="card"
+      <img
+        src={`${base}images/hero_stadium.jpg`}
+        alt=""
+        aria-hidden="true"
         style={{
+          position: 'absolute',
+          inset: 0,
+          width: '100%',
+          height: '100%',
+          objectFit: 'cover',
+          filter: 'saturate(1.18) brightness(0.42) contrast(1.08)',
+        }}
+      />
+      <div
+        aria-hidden="true"
+        style={{
+          position: 'absolute',
+          inset: 0,
+          background:
+            'radial-gradient(ellipse 52% 38% at 15% 6%, rgba(168,210,255,0.28), transparent 62%), radial-gradient(ellipse 52% 38% at 85% 6%, rgba(253,230,158,0.24), transparent 62%), radial-gradient(circle at 50% 24%, rgba(242,201,76,0.16), transparent 48%), linear-gradient(180deg, rgba(5,12,25,0.45) 0%, rgba(7,16,32,0.82) 55%, rgba(5,12,25,0.97) 100%)',
+        }}
+      />
+      <div
+        className="card card-gold"
+        style={{
+          position: 'relative',
+          zIndex: 1,
           width: '100%',
           maxWidth: 440,
           padding: 28,
-          borderRadius: 24,
-          borderColor: 'rgba(240,194,75,0.38)',
-          background: 'rgba(16, 31, 57, 0.94)',
-          boxShadow: '0 24px 60px rgba(0, 0, 0, 0.45)',
+          borderRadius: 26,
+          borderColor: 'rgba(242,201,76,0.55)',
+          background:
+            'linear-gradient(180deg, rgba(14,29,56,0.92) 0%, rgba(6,15,30,0.96) 100%)',
+          boxShadow:
+            'inset 0 1px 0 rgba(255,255,255,0.2), 0 28px 70px rgba(0,0,0,0.68), 0 0 40px rgba(242,201,76,0.12)',
           textAlign: 'center',
         }}
       >
         <div
           style={{
-            width: 82,
-            height: 82,
-            margin: '0 auto 16px',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 6,
+            padding: '4px 12px',
+            borderRadius: 999,
+            background: 'rgba(5,12,25,0.78)',
+            border: '1px solid rgba(242,201,76,0.42)',
+            fontSize: '0.64rem',
+            fontWeight: 800,
+            letterSpacing: '0.09em',
+            color: 'var(--gold-soft)',
+            marginBottom: 14,
+          }}
+        >
+          <span
+            style={{
+              width: 6,
+              height: 6,
+              borderRadius: '50%',
+              background: 'var(--gold)',
+              boxShadow: '0 0 8px rgba(242,201,76,0.85)',
+            }}
+          />
+          SAISON 2026–2027 • 16 CLUBS • 477 JOUEURS
+        </div>
+
+        <div
+          className="logo-float"
+          style={{
+            width: 96,
+            height: 96,
+            margin: '0 auto 14px',
             borderRadius: '50%',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            background: 'rgba(25, 48, 86, 0.9)',
-            border: '2px solid var(--gold)',
-            padding: 12,
+            background:
+              'radial-gradient(circle at 50% 35%, rgba(242,201,76,0.22), rgba(9,21,41,0.96) 72%)',
+            border: '2px solid rgba(242,201,76,0.85)',
+            boxShadow: '0 0 28px rgba(242,201,76,0.24), 0 12px 24px rgba(0,0,0,0.55)',
+            padding: 13,
           }}
         >
           <img
@@ -89,20 +147,22 @@ export function AuthGate({
           />
         </div>
 
+        <div className="hero-gold-rule" style={{ marginBottom: 12 }} />
+
         <h1
           className="font-display"
-          style={{ fontSize: '1.7rem', fontWeight: 900, lineHeight: 1.05, marginBottom: 8 }}
+          style={{ fontSize: '2.05rem', fontWeight: 900, lineHeight: 0.98, letterSpacing: '0.04em', marginBottom: 8 }}
         >
           FANTASY <span style={{ color: 'var(--gold)' }}>LIGUE TUNISIENNE</span>
         </h1>
-        <p style={{ color: 'var(--text-muted)', fontSize: '0.86rem', lineHeight: 1.45, marginBottom: 22 }}>
+        <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', lineHeight: 1.45, marginBottom: 20 }}>
           Connectez-vous avec Google pour sauvegarder et retrouver votre équipe, vos transferts et
           vos points sur tous vos appareils.
         </p>
 
-        <div style={{ display: 'grid', gap: 12, textAlign: 'left', marginBottom: 22 }}>
+        <div style={{ display: 'grid', gap: 11, textAlign: 'left', marginBottom: 20 }}>
           <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
-            <div className="icon-medallion" style={{ width: 34, height: 34, flexShrink: 0 }}>
+            <div className="icon-medallion" style={{ width: 34, height: 34, flexShrink: 0, background: 'rgba(242,201,76,0.14)', border: '1px solid rgba(242,201,76,0.36)' }}>
               <Cloud size={17} color="var(--gold)" />
             </div>
             <div>
