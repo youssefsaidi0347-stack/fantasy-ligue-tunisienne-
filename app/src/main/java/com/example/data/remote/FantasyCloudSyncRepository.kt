@@ -18,6 +18,7 @@ import com.example.data.model.Formation
 import com.example.data.model.RemoteClubLockConfig
 import com.example.data.model.SquadRules
 import com.example.leaderboard.GlobalLeaderboardRepository
+import com.example.leaderboard.GlobalLeaderboardRules
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.DocumentSnapshot
@@ -145,7 +146,7 @@ class FantasyCloudSyncRepository(
             upsertUserProfile(user)
             val leaderboardRepo = GlobalLeaderboardRepository(firestore)
             leaderboardRepo.syncPublicProfile(user)
-            leaderboardRepo.ensureLeaderboardRegistration(user, 1)
+            leaderboardRepo.ensureLeaderboardRegistration(user, GlobalLeaderboardRules.FANTASY_START_MATCHWEEK)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -326,6 +327,7 @@ class FantasyCloudSyncRepository(
                 ) to membersList
             }.orEmpty()
 
+            val preservedLocalCoachId = teamDao.getUserTeamOnce()?.coachId
             db.withTransaction {
                 teamDao.upsertUserTeam(
                     UserTeamEntity(
@@ -338,6 +340,7 @@ class FantasyCloudSyncRepository(
                         viceCaptainPlayerId = restoredViceId,
                         freeTransfersRemaining = freeTransfers,
                         updatedAt = updatedMillis,
+                        coachId = preservedLocalCoachId,
                     )
                 )
                 if (validMembers.isNotEmpty()) {

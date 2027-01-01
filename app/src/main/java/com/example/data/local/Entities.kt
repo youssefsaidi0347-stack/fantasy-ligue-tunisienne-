@@ -35,6 +35,7 @@ data class PlayerEntity(
     val verificationStatus: String, // e.g. "À vérifier"
     val verificationNote: String = "",
     val shirtNumber: Int? = null,
+    val redCards: Int? = null,
 )
 
 @Entity(tableName = "user_team")
@@ -48,6 +49,7 @@ data class UserTeamEntity(
     val viceCaptainPlayerId: String,
     val freeTransfersRemaining: Int,
     val updatedAt: Long,
+    val coachId: String? = null,
 )
 
 @Entity(tableName = "team_members")
@@ -141,4 +143,41 @@ data class ProcessedMatchEventEntity(
     val minuteLabel: String?,
     val pointsAwarded: Int,
     val recordedAt: Long,
+)
+
+@Entity(tableName = "coaches")
+data class CoachEntity(
+    @PrimaryKey val id: String,
+    val clubCode: String,
+    val clubName: String,
+    val clubColorHex: Long,
+    val name: String,
+    val priceTnd: Long,
+    val wins: Int,
+    val draws: Int,
+    val losses: Int,
+    val status: String, // "VERIFIED" or "DEPARTURE_UNCONFIRMED"
+    val statusNote: String,
+    val verifiedAt: String,
+    val sourcesCsv: String,
+    val updatedAt: Long,
+)
+
+@Entity(
+    tableName = "player_matchweek_history",
+    primaryKeys = ["playerId", "matchweek"],
+)
+data class PlayerMatchweekHistoryEntity(
+    val playerId: String,
+    val matchweek: Int,
+    val points: Int?,
+    val status: String, // "VERIFIED" or "UNAVAILABLE"
+    val goals: Int = 0,
+    val assists: Int = 0,
+    val yellowCards: Int = 0,
+    val redCards: Int = 0,
+    val cleanSheet: Boolean = false,
+    val teamWinBonus: Boolean = false,
+    val source: String = "",
+    val updatedAt: Long = 0L,
 )

@@ -1,4 +1,12 @@
-import type { AudioPrefs, Fixture, Player, PrivateLeague, UserTeam } from '../types';
+import type {
+  AudioPrefs,
+  CoachOverride,
+  Fixture,
+  Player,
+  PlayerMatchweekHistoryEntry,
+  PrivateLeague,
+  UserTeam,
+} from '../types';
 import { enforceOfficialPrices } from '../data/officialPrices';
 
 const KEYS = {
@@ -8,6 +16,8 @@ const KEYS = {
   leagues: 'fl1_leagues_v1',
   processedEvents: 'fl1_processed_events_v1',
   audio: 'fl1_audio_prefs_v1',
+  coachOverrides: 'fl1_coach_overrides_v1',
+  playerHistory: 'fl1_player_history_v1',
 };
 
 function loadJson<T>(key: string): T | null {
@@ -49,4 +59,14 @@ export const storage = {
   loadAudioPrefs: (): AudioPrefs =>
     loadJson<AudioPrefs>(KEYS.audio) || { enabled: true, volumePercent: 65, importedName: null },
   saveAudioPrefs: (prefs: AudioPrefs) => saveJson(KEYS.audio, prefs),
+
+  loadCoachOverrides: (): Record<string, CoachOverride> =>
+    loadJson<Record<string, CoachOverride>>(KEYS.coachOverrides) || {},
+  saveCoachOverrides: (overrides: Record<string, CoachOverride>) =>
+    saveJson(KEYS.coachOverrides, overrides),
+
+  loadPlayerHistory: (): Record<string, PlayerMatchweekHistoryEntry[]> =>
+    loadJson<Record<string, PlayerMatchweekHistoryEntry[]>>(KEYS.playerHistory) || {},
+  savePlayerHistory: (history: Record<string, PlayerMatchweekHistoryEntry[]>) =>
+    saveJson(KEYS.playerHistory, history),
 };

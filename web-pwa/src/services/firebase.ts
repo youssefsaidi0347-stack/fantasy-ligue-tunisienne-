@@ -251,13 +251,15 @@ async function upsertUserProfile(user: User) {
   }
 
   try {
-    const entryRef = doc(db, 'leaderboards', 'mw_1', 'entries', user.uid);
+    const startMw = 13;
+    const startMwId = `mw_${startMw}`;
+    const entryRef = doc(db, 'leaderboards', startMwId, 'entries', user.uid);
     const entrySnap = await getDoc(entryRef);
     if (!entrySnap.exists()) {
       const payload: Record<string, unknown> = {
         userId: user.uid,
         displayName: publicDisplayName,
-        matchweekNumber: 1,
+        matchweekNumber: startMw,
         points: 0,
         validatedByAdmin: false,
         updatedAt: serverTimestamp(),
@@ -266,7 +268,7 @@ async function upsertUserProfile(user: User) {
       await setDoc(entryRef, payload);
     }
   } catch (err) {
-    logFirestoreError('WRITE', `leaderboards/mw_1/entries/${user.uid}`, err);
+    logFirestoreError('WRITE', `leaderboards/mw_13/entries/${user.uid}`, err);
   }
 }
 

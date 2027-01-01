@@ -84,6 +84,8 @@ import com.example.R
 import com.example.audio.MusicPlaybackState
 import com.example.auth.authStateFlow
 import com.example.data.model.MatchweeksTab
+import com.example.leaderboard.GlobalLeaderboardRules
+import com.example.ui.components.AdminCoachesSheet
 import com.example.ui.components.AdminPlayersSheet
 import com.example.ui.components.AdminVersionConfigSheet
 import com.example.ui.components.ReminderSettingsSheet
@@ -284,6 +286,8 @@ private fun AuthenticatedFantasyApp(
     var showSettingsSheet by remember { mutableStateOf(false) }
     var showAdminVersionSheet by remember { mutableStateOf(false) }
     var showAdminPlayersSheet by remember { mutableStateOf(false) }
+    var showAdminCoachesSheet by remember { mutableStateOf(false) }
+    var openTransfersInCoachMode by remember { mutableStateOf(false) }
 
     val appContext = LocalContext.current.applicationContext
     LaunchedEffect(currentUser.uid) {
@@ -588,10 +592,17 @@ private fun AuthenticatedFantasyApp(
                                         onSwapPlayerTap = viewModel::startOrCompleteSwap,
                                         onCancelSwap = viewModel::cancelSwap,
                                         onOpenTransferForPlayer = { playerId ->
+                                            openTransfersInCoachMode = false
                                             viewModel.selectTransferOut(playerId)
                                             navController.navigate(Routes.TRANSFERS)
                                         },
                                         onOpenTransfers = {
+                                            openTransfersInCoachMode = false
+                                            viewModel.selectTransferOut(null)
+                                            navController.navigate(Routes.TRANSFERS)
+                                        },
+                                        onOpenCoachPicker = {
+                                            openTransfersInCoachMode = true
                                             viewModel.selectTransferOut(null)
                                             navController.navigate(Routes.TRANSFERS)
                                         },
@@ -660,8 +671,10 @@ private fun AuthenticatedFantasyApp(
                                 composable(Routes.TRANSFERS) {
                                     TransfersScreen(
                                         state = state,
+                                        initialCoachMode = openTransfersInCoachMode,
                                         onSelectOutPlayer = viewModel::selectTransferOut,
                                         onExecuteTransfer = viewModel::executeTransfer,
+                                        onSelectCoach = viewModel::selectCoach,
                                     )
                                 }
 
@@ -698,7 +711,12 @@ private fun AuthenticatedFantasyApp(
 
     if (showReminderSheet) {
         val nextMwLabel = state.matchweeks
-            .firstOrNull { it.status == "A_VENIR" || it.isCurrent }?.label ?: "Journée 4"
+            .firstOrNull {
+                (it.status == "EN_COURS" || it.status == "A_VENIR") &&
+                    it.number >= GlobalLeaderboardRules.FANTASY_START_MATCHWEEK
+            }?.label
+            ?: state.matchweeks.firstOrNull { it.status == "EN_COURS" || it.status == "A_VENIR" }?.label
+            ?: "Journée ${GlobalLeaderboardRules.FANTASY_START_MATCHWEEK}"
         ReminderSettingsSheet(
             settings = state.reminderSettings,
             hasPermission = state.hasNotificationPermission,
@@ -729,6 +747,7 @@ private fun AuthenticatedFantasyApp(
             isAdmin = AppVersionManager.isAdminEmail(currentUser.email),
             onOpenVersionAdmin = { showAdminVersionSheet = true },
             onOpenPlayersAdmin = { showAdminPlayersSheet = true },
+            onOpenCoachesAdmin = { showAdminCoachesSheet = true },
             onSignOut = viewModel::signOut,
             onDismiss = { showSettingsSheet = false },
         )
@@ -752,6 +771,26 @@ private fun AuthenticatedFantasyApp(
             players = state.allPlayers,
             onSaveOverride = viewModel::savePlayerOverrideAsAdmin,
             onDismiss = { showAdminPlayersSheet = false },
+        )
+    }
+
+    if (showAdminCoachesSheet && AppVersionManager.isAdminEmail(currentUser.email)) {
+        AdminCoachesSheet(
+            coaches = state.coaches,
+            onSaveCoach = { coachId, name, clubCode, priceTnd, wins, draws, losses, statusNote ->
+                viewModel.saveCoachOverrideAsAdmin(
+                    actorEmail = currentUser.email,
+                    coachId = coachId,
+                    name = name,
+                    clubCode = clubCode,
+                    priceTnd = priceTnd,
+                    wins = wins,
+                    draws = draws,
+                    losses = losses,
+                    statusNote = statusNote,
+                )
+            },
+            onDismiss = { showAdminCoachesSheet = false },
         )
     }
 }

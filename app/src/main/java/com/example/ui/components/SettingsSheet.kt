@@ -83,6 +83,7 @@ fun SettingsSheet(
     isAdmin: Boolean = false,
     onOpenVersionAdmin: () -> Unit = {},
     onOpenPlayersAdmin: () -> Unit = {},
+    onOpenCoachesAdmin: () -> Unit = {},
     onSignOut: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
@@ -485,6 +486,50 @@ fun SettingsSheet(
                                         )
                                         Text(
                                             text = "Modifier nom & prix (Firestore sécurisé)",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = TextMuted,
+                                        )
+                                    }
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                        contentDescription = null,
+                                        tint = GoldAccent,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
+                            Surface(
+                                color = RoyalBlue.copy(alpha = 0.55f),
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.55f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        onDismiss()
+                                        onOpenCoachesAdmin()
+                                    }
+                                    .testTag("settings_open_admin_coaches"),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AdminPanelSettings,
+                                        contentDescription = null,
+                                        tint = GoldAccent,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Admin Entraîneurs (local)",
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = GoldSoft,
+                                        )
+                                        Text(
+                                            text = "Modifier nom, club, prix de jeu et bilan V/N/D",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = TextMuted,
                                         )

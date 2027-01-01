@@ -20,8 +20,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PrivateLeagueEntity::class,
         LeagueMemberEntity::class,
         ProcessedMatchEventEntity::class,
+        CoachEntity::class,
+        PlayerMatchweekHistoryEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = false,
 )
 abstract class FantasyDatabase : RoomDatabase() {
@@ -31,6 +33,8 @@ abstract class FantasyDatabase : RoomDatabase() {
     abstract fun matchweekDao(): MatchweekDao
     abstract fun leagueDao(): LeagueDao
     abstract fun processedMatchEventDao(): ProcessedMatchEventDao
+    abstract fun coachDao(): CoachDao
+    abstract fun playerHistoryDao(): PlayerHistoryDao
 
     companion object {
         @Volatile
@@ -78,6 +82,53 @@ abstract class FantasyDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `coaches` (
+                        `id` TEXT NOT NULL,
+                        `clubCode` TEXT NOT NULL,
+                        `clubName` TEXT NOT NULL,
+                        `clubColorHex` INTEGER NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `priceTnd` INTEGER NOT NULL,
+                        `wins` INTEGER NOT NULL,
+                        `draws` INTEGER NOT NULL,
+                        `losses` INTEGER NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `statusNote` TEXT NOT NULL,
+                        `verifiedAt` TEXT NOT NULL,
+                        `sourcesCsv` TEXT NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `player_matchweek_history` (
+                        `playerId` TEXT NOT NULL,
+                        `matchweek` INTEGER NOT NULL,
+                        `points` INTEGER,
+                        `status` TEXT NOT NULL,
+                        `goals` INTEGER NOT NULL,
+                        `assists` INTEGER NOT NULL,
+                        `yellowCards` INTEGER NOT NULL,
+                        `redCards` INTEGER NOT NULL,
+                        `cleanSheet` INTEGER NOT NULL,
+                        `teamWinBonus` INTEGER NOT NULL,
+                        `source` TEXT NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`playerId`, `matchweek`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("ALTER TABLE `user_team` ADD COLUMN `coachId` TEXT")
+                db.execSQL("ALTER TABLE `players` ADD COLUMN `redCards` INTEGER")
+            }
+        }
+
         fun getInstance(context: Context): FantasyDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -85,8 +136,7 @@ abstract class FantasyDatabase : RoomDatabase() {
                     FantasyDatabase::class.java,
                     "fantasy_ligue_tunisienne.db",
                 )
-                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4)
-                    .fallbackToDestructiveMigration(dropAllTables = true)
+                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .build()
                     .also { INSTANCE = it }
             }

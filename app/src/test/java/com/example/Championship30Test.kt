@@ -140,7 +140,7 @@ class Championship30Test {
         val rafia = updates.first { players.first { p -> p.id == it.playerId }.name == "Hamza Rafia" }
         assertEquals(1, rafia.goalsDelta)
         assertEquals(1, rafia.yellowCardsDelta)
-        assertEquals(5, rafia.pointsDelta) // +6 goal, -1 yellow
+        assertEquals(4, rafia.pointsDelta) // +6 goal, -2 yellow
 
         val belaili = updates.first { players.first { p -> p.id == it.playerId }.name == "Youcef Belaïli" }
         assertEquals(1, belaili.assistsDelta)

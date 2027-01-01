@@ -5,12 +5,15 @@ import com.example.data.live.FantasyScoringEngine
 import com.example.data.live.LiveFetchResult
 import com.example.data.live.LiveLeagueApiService
 import com.example.data.local.ClubEntity
+import com.example.data.local.CoachEntity
+import com.example.data.local.CoachesSeedData
 import com.example.data.local.FantasyDatabase
 import com.example.data.local.FixtureEntity
 import com.example.data.local.LeagueMemberEntity
 import com.example.data.local.LeaderboardEntryEntity
 import com.example.data.local.MatchweekEntity
 import com.example.data.local.PlayerEntity
+import com.example.data.local.PlayerMatchweekHistoryEntity
 import com.example.data.local.PrivateLeagueEntity
 import com.example.data.local.ProcessedMatchEventEntity
 import com.example.data.local.SampleDataProvider
@@ -21,9 +24,12 @@ import com.example.data.local.UserTeamEntity
 import com.example.data.model.BudgetFormatter
 import com.example.data.model.ClubMatchLockEngine
 import com.example.data.model.ClubMatchLockInfo
+import com.example.data.model.CoachRules
+import com.example.data.model.CoachStatus
 import com.example.data.model.Formation
 import com.example.data.model.FormationEngine
 import com.example.data.model.FormationLockResolution
+import com.example.data.model.MatchweekHistoryStatus
 import com.example.data.model.Position
 import com.example.data.model.PricePolicy
 import com.example.data.model.RemoteClubLockConfig
@@ -60,6 +66,8 @@ class LocalFantasyRepository(
     private val matchweekDao = db.matchweekDao()
     private val leagueDao = db.leagueDao()
     private val processedEventDao = db.processedMatchEventDao()
+    private val coachDao = db.coachDao()
+    private val playerHistoryDao = db.playerHistoryDao()
 
     override val clubEntities: Flow<List<ClubEntity>> = clubDao.observeAllClubs()
     override val players: Flow<List<PlayerEntity>> = playerDao.observeAllPlayers()
@@ -71,6 +79,8 @@ class LocalFantasyRepository(
     override val leaderboard: Flow<List<LeaderboardEntryEntity>> = leagueDao.observeLeaderboard()
     override val privateLeagues: Flow<List<PrivateLeagueEntity>> = leagueDao.observePrivateLeagues()
     override val allLeagueMembers: Flow<List<LeagueMemberEntity>> = leagueDao.observeAllLeagueMembers()
+    override val coaches: Flow<List<CoachEntity>> = coachDao.observeAllCoaches()
+    override val playerHistory: Flow<List<PlayerMatchweekHistoryEntity>> = playerHistoryDao.observeAllHistory()
 
     override suspend fun initializeSampleDataIfNeeded() = withContext(Dispatchers.IO) {
         clubDao.insertAll(SampleDataProvider.allClubEntities)
@@ -167,6 +177,16 @@ class LocalFantasyRepository(
                     weeklyPoints = 0,
                     totalPoints = 0,
                     isCurrentUser = true,
+                )
+            )
+        }
+        if (coachDao.countCoaches() < CoachesSeedData.SEED_COACHES.size) {
+            val fixturesSnapshot = matchweekDao.getFixturesOnce().ifEmpty { SampleDataProvider.fixtures }
+            coachDao.insertAllIgnore(
+                CoachesSeedData.buildSeedEntities(
+                    clubs = SampleDataProvider.allClubEntities,
+                    fixtures = fixturesSnapshot,
+                    nowMillis = nowMillisProvider(),
                 )
             )
         }
@@ -531,10 +551,11 @@ class LocalFantasyRepository(
                 playersMap[m.playerId]?.priceTnd ?: 0L
             }
         }
-        val newSpent = currentSpent - (officialOutPrice ?: 0L) + (officialInPrice ?: 0L)
+        val activeCoachPrice = team.coachId?.let { coachDao.getCoachById(it)?.priceTnd } ?: 0L
+        val newSpent = currentSpent - (officialOutPrice ?: 0L) + (officialInPrice ?: 0L) + activeCoachPrice
         if (newSpent > team.budgetTotalTnd) {
             val missing = newSpent - team.budgetTotalTnd
-            return@withContext ActionResult.Error("Budget insuffisant : il manque ${BudgetFormatter.formatCompactTnd(missing)}.")
+            return@withContext ActionResult.Error("Budget insuffisant (entraîneur inclus) : il manque ${BudgetFormatter.formatCompactTnd(missing)}.")
         }
 
         val priceDelta = if (officialInPrice != null && officialOutPrice != null) {
@@ -549,6 +570,11 @@ class LocalFantasyRepository(
         } else {
             team.viceCaptainPlayerId
         }
+        val activeMatchweek = matchweekDao.getMatchweeksOnce()
+            .firstOrNull { it.status == "EN_COURS" || it.status == "A_VENIR" }
+            ?.number
+            ?.coerceAtLeast(FantasyScoringEngine.FANTASY_START_MATCHWEEK)
+            ?: FantasyScoringEngine.FANTASY_START_MATCHWEEK
         val newFreeTransfers = (team.freeTransfersRemaining - 1).coerceAtLeast(0)
         db.withTransaction {
             teamDao.removeTeamMember(outPlayerId)
@@ -566,7 +592,7 @@ class LocalFantasyRepository(
                     inPlayerId = inPlayer.id,
                     inPlayerName = inPlayer.name,
                     priceDeltaTnd = priceDelta,
-                    matchweekNumber = 3,
+                    matchweekNumber = activeMatchweek,
                     timestamp = System.currentTimeMillis(),
                 )
             )
@@ -581,6 +607,101 @@ class LocalFantasyRepository(
         }
         syncCurrentUserScores()
         ActionResult.Success("Transfert validé : ${outPlayer.shortName} → ${inPlayer.shortName}")
+    }
+
+    override suspend fun selectCoach(coachId: String?): ActionResult = withContext(Dispatchers.IO) {
+        val team = teamDao.getUserTeamOnce() ?: return@withContext ActionResult.Error("Équipe introuvable.")
+        val currentCoach = team.coachId?.let { coachDao.getCoachById(it) }
+        if (currentCoach != null && currentCoach.id == coachId) {
+            return@withContext ActionResult.Error("${currentCoach.name} est déjà votre entraîneur.")
+        }
+
+        val clubLocks = currentClubLocks()
+        if (currentCoach != null) {
+            val curLock = ClubMatchLockEngine.getLockInfo(clubLocks, currentCoach.clubCode)
+            if (curLock?.isLocked == true) {
+                return@withContext ActionResult.Error(
+                    curLock.reasonFr ?: ClubMatchLockEngine.buildLockedMessage(currentCoach.clubCode, null, null, false)
+                )
+            }
+        }
+
+        if (coachId == null) {
+            teamDao.updateCoachId(null, nowMillisProvider())
+            return@withContext ActionResult.Success("Entraîneur retiré de votre équipe (local).")
+        }
+
+        val nextCoach = coachDao.getCoachById(coachId)
+            ?: return@withContext ActionResult.Error("Entraîneur introuvable.")
+        val nextLock = ClubMatchLockEngine.getLockInfo(clubLocks, nextCoach.clubCode)
+        if (nextLock?.isLocked == true) {
+            return@withContext ActionResult.Error(
+                nextLock.reasonFr ?: ClubMatchLockEngine.buildLockedMessage(nextCoach.clubCode, null, null, false)
+            )
+        }
+
+        // L'entraîneur est TOTALEMENT EXCLU du quota max 3 joueurs/club, mais respecte le budget 100 M TND
+        val members = teamDao.getTeamMembersOnce()
+        val playersMap = playerDao.getAllPlayersOnce().associateBy { it.id }
+        val squadSpent = members.sumOf { m ->
+            if (SampleDataProvider.officialPricesById.containsKey(m.playerId)) {
+                SampleDataProvider.officialPriceFor(m.playerId) ?: 0L
+            } else {
+                playersMap[m.playerId]?.priceTnd ?: 0L
+            }
+        }
+        if (squadSpent + nextCoach.priceTnd > team.budgetTotalTnd) {
+            val missing = squadSpent + nextCoach.priceTnd - team.budgetTotalTnd
+            return@withContext ActionResult.Error(
+                "Budget insuffisant (100 M TND max, entraîneur inclus) : il manque ${BudgetFormatter.formatCompactTnd(missing)}."
+            )
+        }
+
+        val nextFreeTransfers = if (currentCoach != null) {
+            (team.freeTransfersRemaining - 1).coerceAtLeast(0)
+        } else {
+            team.freeTransfersRemaining
+        }
+        teamDao.upsertUserTeam(
+            team.copy(
+                coachId = nextCoach.id,
+                freeTransfersRemaining = nextFreeTransfers,
+                updatedAt = nowMillisProvider(),
+            )
+        )
+        ActionResult.Success("Entraîneur sélectionné : ${nextCoach.name} (${nextCoach.clubCode}) — hors quota 3/club.")
+    }
+
+    override suspend fun saveCoachOverrideLocal(
+        coachId: String,
+        name: String,
+        clubCode: String,
+        priceTnd: Long,
+        wins: Int,
+        draws: Int,
+        losses: Int,
+        statusNote: String,
+    ): ActionResult = withContext(Dispatchers.IO) {
+        val validationError = CoachRules.validateCoachOverride(name, priceTnd)
+        if (validationError != null) return@withContext ActionResult.Error(validationError)
+        val existing = coachDao.getCoachById(coachId)
+            ?: return@withContext ActionResult.Error("Entraîneur introuvable.")
+        val targetClub = SampleDataProvider.allClubEntities.firstOrNull { it.code == clubCode }
+        val updated = existing.copy(
+            name = name.trim(),
+            clubCode = targetClub?.code ?: existing.clubCode,
+            clubName = targetClub?.name ?: existing.clubName,
+            clubColorHex = targetClub?.primaryColorHex ?: existing.clubColorHex,
+            priceTnd = priceTnd,
+            wins = wins.coerceAtLeast(0),
+            draws = draws.coerceAtLeast(0),
+            losses = losses.coerceAtLeast(0),
+            status = CoachStatus.VERIFIED.name,
+            statusNote = statusNote.trim().ifBlank { existing.statusNote },
+            updatedAt = nowMillisProvider(),
+        )
+        coachDao.upsertCoach(updated)
+        ActionResult.Success("Entraîneur mis à jour en local : ${updated.name}")
     }
 
     override suspend fun createPrivateLeague(name: String): ActionResult = withContext(Dispatchers.IO) {
@@ -754,13 +875,29 @@ class LocalFantasyRepository(
                 local.stadiumName
             }
 
-            if (!scoreChanged && !statusChanged && stadiumToSave == local.stadiumName && !hasGoalsWithoutSummary) continue
+            val mwNumber = apiFx.matchweekNumber ?: local.matchweekNumber
+            val canScoreFantasyMw = mwNumber >= FantasyScoringEngine.FANTASY_START_MATCHWEEK
+            val logicalMatchKey = FantasyScoringEngine.buildLogicalMatchKey(
+                matchweekNumber = mwNumber,
+                homeCode = local.homeCode,
+                awayCode = local.awayCode,
+            )
+            val lineupConfirmedKey = FantasyScoringEngine.buildLineupConfirmedKey(logicalMatchKey)
+            val existingKeysAll = if (canScoreFantasyMw && apiFx.isFinished && newHome != null && newAway != null && apiFx.apiFixtureId > 0L) {
+                processedEventDao.getKeysForFixture(local.id).toMutableSet()
+            } else {
+                null
+            }
+            val needsLineupConfirm = existingKeysAll != null && !existingKeysAll.contains(lineupConfirmedKey)
+
+            if (!scoreChanged && !statusChanged && stadiumToSave == local.stadiumName && !hasGoalsWithoutSummary && !needsLineupConfirm) continue
 
             var summaryToSave = local.performancesSummary
             val shouldFetchEvents = apiFx.apiFixtureId > 0L && (
                 homeScored ||
                     awayScored ||
                     hasGoalsWithoutSummary ||
+                    needsLineupConfirm ||
                     (apiFx.isLive && ((newHome ?: 0) + (newAway ?: 0) > 0)) ||
                     (apiFx.isFinished && !local.statusLabel.equals("Terminé", ignoreCase = true))
                 )
@@ -769,35 +906,86 @@ class LocalFantasyRepository(
                 val events = LiveLeagueApiService.fetchFixtureEvents(apiFx.apiFixtureId)
                 FantasyScoringEngine.formatEventsSummary(events)?.let { summaryToSave = it }
 
-                // Déduplication persistante en base Room : chaque événement (but, passe, carton) n'est traité qu'une seule fois
-                val nowMs = System.currentTimeMillis()
-                val newGoalEvents = mutableListOf<com.example.data.live.ApiFixtureEvent>()
-
-                for (ev in events) {
-                    val eventKey = FantasyScoringEngine.buildEventKey(apiFx.apiFixtureId, ev)
-                    val updates = FantasyScoringEngine.computeSingleEventUpdates(playersSnapshot, ev)
-                    val pointsTotalForEvent = updates.sumOf { it.pointsDelta }
-
-                    val insertedRowId = processedEventDao.insertIgnore(
-                        ProcessedMatchEventEntity(
-                            eventKey = eventKey,
-                            fixtureId = local.id,
-                            eventType = ev.type,
-                            teamCode = ev.teamCode,
-                            playerName = ev.playerName,
-                            assistName = ev.assistName,
-                            minuteLabel = ev.minuteLabel,
-                            pointsAwarded = pointsTotalForEvent,
-                            recordedAt = nowMs,
-                        )
+                if (canScoreFantasyMw) {
+                    val nowMs = System.currentTimeMillis()
+                    val existingKeys = existingKeysAll ?: processedEventDao.getKeysForFixture(local.id).toMutableSet()
+                    val dedupeResult = FantasyScoringEngine.computeFixtureEventsWithDedupe(
+                        players = playersSnapshot,
+                        events = events,
+                        apiFixtureId = apiFx.apiFixtureId,
+                        logicalMatchKey = logicalMatchKey,
+                        existingProcessedKeys = existingKeys,
                     )
-                    if (insertedRowId == -1L) continue // Événement déjà enregistré → aucun doublon de but ou de points
 
-                    if (ev.type.equals("Goal", ignoreCase = true) && (homeScored || awayScored || apiFx.isLive)) {
-                        newGoalEvents += ev
+                    val acceptedGoalEvents = mutableListOf<com.example.data.live.ApiFixtureEvent>()
+                    val acceptedKeyStrings = mutableSetOf<String>()
+                    for ((eventKey, ev) in dedupeResult.newEventKeys) {
+                        val insertedRowId = processedEventDao.insertIgnore(
+                            ProcessedMatchEventEntity(
+                                eventKey = eventKey,
+                                fixtureId = local.id,
+                                eventType = ev.type,
+                                teamCode = ev.teamCode,
+                                playerName = ev.playerName,
+                                assistName = ev.assistName,
+                                minuteLabel = ev.minuteLabel,
+                                pointsAwarded = 0,
+                                recordedAt = nowMs,
+                            )
+                        )
+                        if (insertedRowId != -1L) {
+                            acceptedKeyStrings += eventKey
+                            if (ev.type.equals("Goal", ignoreCase = true) && (homeScored || awayScored || apiFx.isLive)) {
+                                acceptedGoalEvents += ev
+                            }
+                        }
                     }
 
-                    updates.forEach { u ->
+                    // Recompute only for newly persisted events (prevents duplicate points across fixture ID changes)
+                    val keysBeforeApply = (existingKeys - dedupeResult.newEventKeys.map { it.first }.toSet()).toMutableSet()
+                    val freshEvents = dedupeResult.newEventKeys.filter { it.first in acceptedKeyStrings }.map { it.second }
+                    val appliedResult = if (freshEvents.isNotEmpty()) {
+                        FantasyScoringEngine.computeFixtureEventsWithDedupe(
+                            players = playersSnapshot,
+                            events = freshEvents,
+                            apiFixtureId = apiFx.apiFixtureId,
+                            logicalMatchKey = logicalMatchKey,
+                            existingProcessedKeys = keysBeforeApply,
+                        )
+                    } else null
+
+                    suspend fun recordPlayerHistoryDelta(
+                        playerId: String,
+                        pointsDelta: Int,
+                        goalsDelta: Int = 0,
+                        assistsDelta: Int = 0,
+                        yellowDelta: Int = 0,
+                        redDelta: Int = 0,
+                        cleanSheet: Boolean = false,
+                        teamWinBonus: Boolean = false,
+                        source: String,
+                    ) {
+                        if (mwNumber < FantasyScoringEngine.FANTASY_START_MATCHWEEK) return
+                        val prev = playerHistoryDao.getEntryOnce(playerId, mwNumber)
+                        playerHistoryDao.upsertEntry(
+                            PlayerMatchweekHistoryEntity(
+                                playerId = playerId,
+                                matchweek = mwNumber,
+                                points = (prev?.points ?: 0) + pointsDelta,
+                                status = MatchweekHistoryStatus.VERIFIED.name,
+                                goals = (prev?.goals ?: 0) + goalsDelta,
+                                assists = (prev?.assists ?: 0) + assistsDelta,
+                                yellowCards = (prev?.yellowCards ?: 0) + yellowDelta,
+                                redCards = (prev?.redCards ?: 0) + redDelta,
+                                cleanSheet = (prev?.cleanSheet == true) || cleanSheet,
+                                teamWinBonus = (prev?.teamWinBonus == true) || teamWinBonus,
+                                source = source,
+                                updatedAt = nowMs,
+                            )
+                        )
+                    }
+
+                    appliedResult?.deltas?.forEach { u ->
                         val idx = playersSnapshot.indexOfFirst { it.id == u.playerId }
                         if (idx >= 0) {
                             val current = playersSnapshot[idx]
@@ -806,15 +994,26 @@ class LocalFantasyRepository(
                             val newGoals = (current.goals ?: 0) + u.goalsDelta
                             val newAssists = (current.assists ?: 0) + u.assistsDelta
                             val newYellows = (current.yellowCards ?: 0) + u.yellowCardsDelta
+                            val newReds = (current.redCards ?: 0) + u.redCardsDelta
                             val newCleanSheets = (current.cleanSheets ?: 0) + u.cleanSheetsDelta
-                            playerDao.updatePlayerStats(
+                            playerDao.updatePlayerStatsV5(
                                 playerId = current.id,
                                 fantasyPoints = newTotal,
                                 lastWeekPoints = newWeekly,
                                 goals = newGoals,
                                 assists = newAssists,
                                 yellowCards = newYellows,
+                                redCards = newReds,
                                 cleanSheets = newCleanSheets,
+                            )
+                            recordPlayerHistoryDelta(
+                                playerId = current.id,
+                                pointsDelta = u.pointsDelta,
+                                goalsDelta = u.goalsDelta,
+                                assistsDelta = u.assistsDelta,
+                                yellowDelta = u.yellowCardsDelta,
+                                redDelta = u.redCardsDelta,
+                                source = "API-Football v3",
                             )
                             playersSnapshot[idx] = current.copy(
                                 fantasyPoints = newTotal,
@@ -822,89 +1021,207 @@ class LocalFantasyRepository(
                                 goals = newGoals,
                                 assists = newAssists,
                                 yellowCards = newYellows,
+                                redCards = newReds,
                                 cleanSheets = newCleanSheets,
                             )
                             anyStatsChanged = true
                         }
                     }
-                }
 
-                // Déclenche une notification unique par nouveau but détecté (avec buteur et passeur si disponibles)
-                if ((homeScored || awayScored) && newHome != null && newAway != null) {
-                    val latestNewGoal = newGoalEvents.lastOrNull()
-                    val scoringCode = latestNewGoal?.teamCode ?: if (homeScored) local.homeCode else local.awayCode
-                    val scoringClubName = when (scoringCode) {
-                        local.homeCode -> local.homeClub
-                        local.awayCode -> local.awayClub
-                        else -> if (homeScored) local.homeClub else local.awayClub
-                    }
-                    goalsDetected += 1
-                    onGoalScored(
-                        GoalAlertEvent(
-                            fixtureId = local.id,
-                            matchweekNumber = local.matchweekNumber,
-                            scoringClubName = scoringClubName,
-                            homeClub = local.homeClub,
-                            awayClub = local.awayClub,
-                            homeScore = newHome,
-                            awayScore = newAway,
-                            scorerName = latestNewGoal?.playerName,
-                            assistName = latestNewGoal?.assistName,
-                            minuteLabel = latestNewGoal?.minuteLabel ?: apiFx.elapsedMinute?.let { "$it'" },
-                        )
-                    )
-                }
-
-                // Bonus clean sheet dédupliqué à la fin du match
-                val cleanSheetCode = when {
-                    apiFx.isFinished && newAway == 0 && newHome != null -> local.homeCode
-                    apiFx.isFinished && newHome == 0 && newAway != null -> local.awayCode
-                    else -> null
-                }
-                if (cleanSheetCode != null) {
-                    val csKey = FantasyScoringEngine.buildCleanSheetKey(apiFx.apiFixtureId, cleanSheetCode)
-                    val csInserted = processedEventDao.insertIgnore(
-                        ProcessedMatchEventEntity(
-                            eventKey = csKey,
-                            fixtureId = local.id,
-                            eventType = "CleanSheet",
-                            teamCode = cleanSheetCode,
-                            playerName = null,
-                            assistName = null,
-                            minuteLabel = "FT",
-                            pointsAwarded = 0,
-                            recordedAt = nowMs,
-                        )
-                    )
-                    if (csInserted != -1L) {
-                        // Applique le clean sheet aux joueurs du club ayant déjà été mis à jour dans ce match
-                        val clubPlayersWithMatchStats = playersSnapshot.filter {
-                            it.clubCode == cleanSheetCode && it.fantasyPoints != null
+                    if ((homeScored || awayScored) && newHome != null && newAway != null) {
+                        val latestNewGoal = acceptedGoalEvents.lastOrNull()
+                        val scoringCode = latestNewGoal?.teamCode ?: if (homeScored) local.homeCode else local.awayCode
+                        val scoringClubName = when (scoringCode) {
+                            local.homeCode -> local.homeClub
+                            local.awayCode -> local.awayClub
+                            else -> if (homeScored) local.homeClub else local.awayClub
                         }
-                        clubPlayersWithMatchStats.forEach { current ->
-                            val csPts = FantasyScoringEngine.cleanSheetPointsFor(Position.fromName(current.position))
-                            if (csPts > 0) {
-                                val newTotal = (current.fantasyPoints ?: 0) + csPts
-                                val newWeekly = (current.lastWeekPoints ?: 0) + csPts
-                                val newCs = (current.cleanSheets ?: 0) + 1
-                                playerDao.updatePlayerStats(
-                                    playerId = current.id,
-                                    fantasyPoints = newTotal,
-                                    lastWeekPoints = newWeekly,
-                                    goals = current.goals ?: 0,
-                                    assists = current.assists ?: 0,
-                                    yellowCards = current.yellowCards ?: 0,
-                                    cleanSheets = newCs,
+                        goalsDetected += 1
+                        onGoalScored(
+                            GoalAlertEvent(
+                                fixtureId = local.id,
+                                matchweekNumber = local.matchweekNumber,
+                                scoringClubName = scoringClubName,
+                                homeClub = local.homeClub,
+                                awayClub = local.awayClub,
+                                homeScore = newHome,
+                                awayScore = newAway,
+                                scorerName = latestNewGoal?.playerName,
+                                assistName = latestNewGoal?.assistName,
+                                minuteLabel = latestNewGoal?.minuteLabel ?: apiFx.elapsedMinute?.let { "$it'" },
+                            )
+                        )
+                    }
+
+                    // Clean sheets & bonus victoire (+5) UNIQUEMENT si la participation réelle est confirmée par feuille de match
+                    if (apiFx.isFinished && newHome != null && newAway != null) {
+                        val cleanSheetClubs = buildList {
+                            if (newAway == 0) add(local.homeCode)
+                            if (newHome == 0) add(local.awayCode)
+                        }
+                        val winnerClubCode = when {
+                            newHome > newAway -> local.homeCode
+                            newAway > newHome -> local.awayCode
+                            else -> null
+                        }
+                        val requiredClubs = (cleanSheetClubs + listOfNotNull(winnerClubCode)).distinct()
+                        if (requiredClubs.isEmpty()) {
+                            // Match nul avec buts (ni clean sheet ni bonus victoire) : on marque comme traité
+                            processedEventDao.insertIgnore(
+                                ProcessedMatchEventEntity(
+                                    eventKey = lineupConfirmedKey,
+                                    fixtureId = local.id,
+                                    eventType = "LineupConfirmed",
+                                    teamCode = null,
+                                    playerName = null,
+                                    assistName = null,
+                                    minuteLabel = "FT",
+                                    pointsAwarded = 0,
+                                    recordedAt = nowMs,
                                 )
-                                val idx = playersSnapshot.indexOfFirst { it.id == current.id }
-                                if (idx >= 0) {
-                                    playersSnapshot[idx] = current.copy(
-                                        fantasyPoints = newTotal,
-                                        lastWeekPoints = newWeekly,
-                                        cleanSheets = newCs,
-                                    )
+                            )
+                        } else {
+                            val lineups = LiveLeagueApiService.fetchFixtureLineups(apiFx.apiFixtureId)
+                            var allClubsConfirmed = true
+                            val confirmedByClub = mutableMapOf<String, Set<String>>()
+                            for (club in requiredClubs) {
+                                val confirmed = FantasyScoringEngine.extractConfirmedParticipants(lineups, events, club)
+                                if (confirmed.isEmpty()) {
+                                    allClubsConfirmed = false
+                                } else {
+                                    confirmedByClub[club] = confirmed
                                 }
-                                anyStatsChanged = true
+                            }
+
+                            for (cc in cleanSheetClubs) {
+                                val confirmed = confirmedByClub[cc] ?: continue
+                                val processedNow = processedEventDao.getKeysForFixture(local.id).toSet()
+                                val csUpdates = FantasyScoringEngine.computeCleanSheetUpdates(
+                                    players = playersSnapshot,
+                                    cleanSheetClubCode = cc,
+                                    confirmedParticipantNames = confirmed,
+                                    apiFixtureId = apiFx.apiFixtureId,
+                                    logicalMatchKey = logicalMatchKey,
+                                    existingProcessedKeys = processedNow,
+                                )
+                                for (cu in csUpdates) {
+                                    val insertedCs = processedEventDao.insertIgnore(
+                                        ProcessedMatchEventEntity(
+                                            eventKey = cu.eventKey,
+                                            fixtureId = local.id,
+                                            eventType = "CleanSheet",
+                                            teamCode = cc,
+                                            playerName = cu.delta.playerId,
+                                            assistName = null,
+                                            minuteLabel = "FT",
+                                            pointsAwarded = cu.delta.pointsDelta,
+                                            recordedAt = nowMs,
+                                        )
+                                    )
+                                    if (insertedCs == -1L) continue
+                                    val idx = playersSnapshot.indexOfFirst { it.id == cu.delta.playerId }
+                                    if (idx >= 0) {
+                                        val current = playersSnapshot[idx]
+                                        val newTotal = (current.fantasyPoints ?: 0) + cu.delta.pointsDelta
+                                        val newWeekly = (current.lastWeekPoints ?: 0) + cu.delta.pointsDelta
+                                        val newCs = (current.cleanSheets ?: 0) + 1
+                                        playerDao.updatePlayerStatsV5(
+                                            playerId = current.id,
+                                            fantasyPoints = newTotal,
+                                            lastWeekPoints = newWeekly,
+                                            goals = current.goals ?: 0,
+                                            assists = current.assists ?: 0,
+                                            yellowCards = current.yellowCards ?: 0,
+                                            redCards = current.redCards ?: 0,
+                                            cleanSheets = newCs,
+                                        )
+                                        recordPlayerHistoryDelta(
+                                            playerId = current.id,
+                                            pointsDelta = cu.delta.pointsDelta,
+                                            cleanSheet = true,
+                                            source = "API-Football v3 (Feuille de match)",
+                                        )
+                                        playersSnapshot[idx] = current.copy(
+                                            fantasyPoints = newTotal,
+                                            lastWeekPoints = newWeekly,
+                                            cleanSheets = newCs,
+                                        )
+                                        anyStatsChanged = true
+                                    }
+                                }
+                            }
+
+                            if (winnerClubCode != null) {
+                                val confirmed = confirmedByClub[winnerClubCode]
+                                if (!confirmed.isNullOrEmpty()) {
+                                    val processedNow = processedEventDao.getKeysForFixture(local.id).toSet()
+                                    val winUpdates = FantasyScoringEngine.computeTeamWinUpdates(
+                                        players = playersSnapshot,
+                                        winnerClubCode = winnerClubCode,
+                                        confirmedParticipantNames = confirmed,
+                                        logicalMatchKey = logicalMatchKey,
+                                        existingProcessedKeys = processedNow,
+                                    )
+                                    for (wu in winUpdates) {
+                                        val insertedWin = processedEventDao.insertIgnore(
+                                            ProcessedMatchEventEntity(
+                                                eventKey = wu.eventKey,
+                                                fixtureId = local.id,
+                                                eventType = "TeamWinBonus",
+                                                teamCode = winnerClubCode,
+                                                playerName = wu.delta.playerId,
+                                                assistName = null,
+                                                minuteLabel = "FT",
+                                                pointsAwarded = wu.delta.pointsDelta,
+                                                recordedAt = nowMs,
+                                            )
+                                        )
+                                        if (insertedWin == -1L) continue
+                                        val idx = playersSnapshot.indexOfFirst { it.id == wu.delta.playerId }
+                                        if (idx >= 0) {
+                                            val current = playersSnapshot[idx]
+                                            val newTotal = (current.fantasyPoints ?: 0) + wu.delta.pointsDelta
+                                            val newWeekly = (current.lastWeekPoints ?: 0) + wu.delta.pointsDelta
+                                            playerDao.updatePlayerStatsV5(
+                                                playerId = current.id,
+                                                fantasyPoints = newTotal,
+                                                lastWeekPoints = newWeekly,
+                                                goals = current.goals ?: 0,
+                                                assists = current.assists ?: 0,
+                                                yellowCards = current.yellowCards ?: 0,
+                                                redCards = current.redCards ?: 0,
+                                                cleanSheets = current.cleanSheets ?: 0,
+                                            )
+                                            recordPlayerHistoryDelta(
+                                                playerId = current.id,
+                                                pointsDelta = wu.delta.pointsDelta,
+                                                teamWinBonus = true,
+                                                source = "API-Football v3 (Feuille de match)",
+                                            )
+                                            playersSnapshot[idx] = current.copy(
+                                                fantasyPoints = newTotal,
+                                                lastWeekPoints = newWeekly,
+                                            )
+                                            anyStatsChanged = true
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (allClubsConfirmed) {
+                                processedEventDao.insertIgnore(
+                                    ProcessedMatchEventEntity(
+                                        eventKey = lineupConfirmedKey,
+                                        fixtureId = local.id,
+                                        eventType = "LineupConfirmed",
+                                        teamCode = null,
+                                        playerName = null,
+                                        assistName = null,
+                                        minuteLabel = "FT",
+                                        pointsAwarded = 0,
+                                        recordedAt = nowMs,
+                                    )
+                                )
                             }
                         }
                     }

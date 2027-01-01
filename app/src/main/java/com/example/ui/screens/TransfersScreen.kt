@@ -56,6 +56,7 @@ import com.example.data.model.BudgetFormatter
 import com.example.data.model.Position
 import com.example.data.model.SquadRules
 import com.example.ui.components.ClubJerseyBadge
+import com.example.ui.components.CoachCard
 import com.example.ui.components.PositionBadge
 import com.example.ui.components.ScreenTitleHeader
 import com.example.ui.components.StatMetricTile
@@ -76,12 +77,15 @@ import com.example.ui.viewmodel.FantasyUiState
 @Composable
 fun TransfersScreen(
     state: FantasyUiState,
+    initialCoachMode: Boolean = false,
     onSelectOutPlayer: (String?) -> Unit,
     onExecuteTransfer: (outPlayerId: String, inPlayerId: String) -> Unit,
+    onSelectCoach: (String?) -> Unit = {},
 ) {
+    var coachMode by remember(initialCoachMode) { mutableStateOf(initialCoachMode) }
     val outPlayer = state.squad.firstOrNull { it.player.id == state.transferOutPlayerId }?.player
     val squadIds = state.squadPlayerIds
-    var searchQuery by remember(outPlayer?.id) { mutableStateOf("") }
+    var searchQuery by remember(outPlayer?.id, coachMode) { mutableStateOf("") }
     var clubFilter by remember(outPlayer?.id) { mutableStateOf<String?>(null) }
     var affordableOnly by remember(outPlayer?.id) { mutableStateOf(false) }
 
@@ -140,8 +144,44 @@ fun TransfersScreen(
         item {
             ScreenTitleHeader(
                 title = "Transferts",
-                subtitle = "15 joueurs • Max ${SquadRules.MAX_PLAYERS_PER_CLUB} joueurs par club",
+                subtitle = if (coachMode) {
+                    "Entraîneur Fantasy • Hors quota ${SquadRules.MAX_PLAYERS_PER_CLUB} joueurs/club"
+                } else {
+                    "15 joueurs • Max ${SquadRules.MAX_PLAYERS_PER_CLUB} joueurs par club"
+                },
             )
+        }
+
+        item {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                FilterChip(
+                    selected = !coachMode,
+                    onClick = { coachMode = false },
+                    label = { Text("Joueurs (${state.squad.size})", fontWeight = FontWeight.Bold) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = GoldAccent,
+                        selectedLabelColor = NavyDeep,
+                        containerColor = NavySurface,
+                        labelColor = TextMuted,
+                    ),
+                    modifier = Modifier.testTag("transfers_mode_players"),
+                )
+                FilterChip(
+                    selected = coachMode,
+                    onClick = { coachMode = true },
+                    label = { Text("Entraîneurs (${state.coaches.size})", fontWeight = FontWeight.Bold) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = GoldAccent,
+                        selectedLabelColor = NavyDeep,
+                        containerColor = NavySurface,
+                        labelColor = TextMuted,
+                    ),
+                    modifier = Modifier.testTag("transfers_mode_coaches"),
+                )
+            }
         }
 
         // Budget & free transfers summary
@@ -245,7 +285,80 @@ fun TransfersScreen(
             }
         }
 
-        if (outPlayer == null) {
+        if (coachMode) {
+            item {
+                val activeCoach = state.selectedCoach
+                val availableBudget = state.budgetRemainingTnd + (activeCoach?.priceTnd ?: 0L)
+                SurfaceCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = "Budget disponible pour l'entraîneur : ${BudgetFormatter.formatCompactTnd(availableBudget)}",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = SuccessGreen,
+                        )
+                        Text(
+                            text = "L'entraîneur est exclu du quota de ${SquadRules.MAX_PLAYERS_PER_CLUB} joueurs par club. Changer d'entraîneur consomme 1 transfert gratuit.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextMuted,
+                        )
+                    }
+                }
+            }
+            item {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("Rechercher un entraîneur ou un club…") },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = TextMuted) },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = GoldAccent,
+                        unfocusedBorderColor = BorderSubtle,
+                        focusedTextColor = TextWhite,
+                        unfocusedTextColor = TextWhite,
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("transfers_coach_search"),
+                )
+            }
+            val currentCoach = state.selectedCoach
+            val maxCoachBudget = state.budgetRemainingTnd + (currentCoach?.priceTnd ?: 0L)
+            val currentCoachLocked = currentCoach != null && state.isClubLocked(currentCoach.clubCode)
+            val q = searchQuery.trim().lowercase()
+            val filteredCoaches = state.coaches.filter { c ->
+                q.isEmpty() ||
+                    c.name.lowercase().contains(q) ||
+                    c.clubName.lowercase().contains(q) ||
+                    c.clubCode.lowercase().contains(q)
+            }
+            items(filteredCoaches, key = { "coach_${it.id}" }) { coach ->
+                val isSelected = coach.id == currentCoach?.id
+                val targetLock = state.lockInfoFor(coach.clubCode)
+                val targetLocked = targetLock?.isLocked == true
+                val overBudget = !isSelected && coach.priceTnd > maxCoachBudget
+                val blockedReason = when {
+                    currentCoachLocked && !isSelected -> "Entraîneur actuel verrouillé (${currentCoach?.clubCode})."
+                    targetLocked -> targetLock?.reasonFr ?: "${coach.clubCode} verrouillé."
+                    overBudget -> "Budget insuffisant (${BudgetFormatter.formatCompactTnd(coach.priceTnd)} > ${BudgetFormatter.formatCompactTnd(maxCoachBudget)})."
+                    else -> null
+                }
+                CoachCard(
+                    coach = coach,
+                    isSelected = isSelected,
+                    isLocked = targetLocked || (currentCoachLocked && !isSelected),
+                    blockedReason = blockedReason,
+                    actionLabel = if (isSelected) "Retirer" else if (currentCoach != null) "Remplacer" else "Choisir",
+                    onAction = {
+                        if (isSelected) onSelectCoach(null) else onSelectCoach(coach.id)
+                    },
+                )
+            }
+        } else if (outPlayer == null) {
             item {
                 Text(
                     text = "1. CHOISISSEZ LE JOUEUR SORTANT (${state.squad.size})",

@@ -27,6 +27,12 @@ data class ApiFixtureEvent(
         }
 }
 
+data class ApiFixtureLineup(
+    val teamCode: String,
+    val startXI: List<String>,
+    val substitutes: List<String>,
+)
+
 data class ApiFixtureSnapshot(
     val apiFixtureId: Long,
     val matchweekNumber: Int?,
@@ -163,6 +169,49 @@ object LiveLeagueApiService {
                             detail = detail,
                         )
                     )
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    suspend fun fetchFixtureLineups(apiFixtureId: Long): List<ApiFixtureLineup> = withContext(Dispatchers.IO) {
+        if (!isConfigured()) return@withContext emptyList()
+        val raw = executeGet("$BASE_URL/fixtures/lineups?fixture=$apiFixtureId") ?: return@withContext emptyList()
+        return@withContext try {
+            val arr = JSONObject(raw).optJSONArray("response") ?: return@withContext emptyList()
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val item = arr.optJSONObject(i) ?: continue
+                    val teamName = item.optJSONObject("team")?.optString("name").orEmpty()
+                    val teamCode = mapApiTeamToClubCode(teamName) ?: continue
+                    val startArr = item.optJSONArray("startXI")
+                    val subArr = item.optJSONArray("substitutes")
+                    val startXI = buildList {
+                        if (startArr != null) {
+                            for (j in 0 until startArr.length()) {
+                                val pName = startArr.optJSONObject(j)
+                                    ?.optJSONObject("player")
+                                    ?.optString("name")
+                                    ?.takeIf { it.isNotBlank() && it != "null" }
+                                if (pName != null) add(pName)
+                            }
+                        }
+                    }
+                    if (startXI.size < 7) continue
+                    val substitutes = buildList {
+                        if (subArr != null) {
+                            for (j in 0 until subArr.length()) {
+                                val pName = subArr.optJSONObject(j)
+                                    ?.optJSONObject("player")
+                                    ?.optString("name")
+                                    ?.takeIf { it.isNotBlank() && it != "null" }
+                                if (pName != null) add(pName)
+                            }
+                        }
+                    }
+                    add(ApiFixtureLineup(teamCode = teamCode, startXI = startXI, substitutes = substitutes))
                 }
             }
         } catch (_: Exception) {

@@ -98,7 +98,7 @@ fun LeaderboardScreen(
     val repo = remember(context) { GlobalLeaderboardRepository.create(context.applicationContext) }
     val isAdmin = AppVersionManager.isAdminEmail(currentUser?.email)
 
-    var selectedMatchweek by remember { mutableIntStateOf(1) }
+    var selectedMatchweek by remember { mutableIntStateOf(GlobalLeaderboardRules.FANTASY_START_MATCHWEEK) }
     var loadedLimit by remember { mutableIntStateOf(GlobalLeaderboardRules.PAGE_SIZE) }
     var entries by remember { mutableStateOf<List<GlobalLeaderboardEntry>>(emptyList()) }
     var lastSnapshot by remember { mutableStateOf<DocumentSnapshot?>(null) }

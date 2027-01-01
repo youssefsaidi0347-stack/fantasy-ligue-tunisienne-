@@ -10,12 +10,14 @@ import com.example.audio.MusicPlaybackState
 import com.example.audio.StadiumMusicManager
 import com.example.data.live.LiveLeagueApiService
 import com.example.data.local.ClubEntity
+import com.example.data.local.CoachEntity
 import com.example.data.local.FantasyDatabase
 import com.example.data.local.FixtureEntity
 import com.example.data.local.LeagueMemberEntity
 import com.example.data.local.LeaderboardEntryEntity
 import com.example.data.local.MatchweekEntity
 import com.example.data.local.PlayerEntity
+import com.example.data.local.PlayerMatchweekHistoryEntity
 import com.example.data.local.PrivateLeagueEntity
 import com.example.data.local.SampleDataProvider
 import com.example.data.local.TeamMemberEntity
@@ -43,6 +45,7 @@ import com.example.data.repository.SyncLiveResult
 import com.example.auth.signOutWithCredentialClear
 import com.example.data.remote.CloudSyncOutcome
 import com.example.data.remote.FantasyCloudSyncRepository
+import com.example.leaderboard.GlobalLeaderboardRules
 import com.example.notifications.GoalNotificationHelper
 import com.example.notifications.MatchweekNotificationHelper
 import com.example.notifications.NotificationPreferences
@@ -101,7 +104,7 @@ data class FantasyUiState(
     val sortOption: SortOption = SortOption.CLUB_POSITION,
     val playersViewMode: PlayersViewMode = PlayersViewMode.BY_CLUB,
     val leaderboardTab: LeaderboardTab = LeaderboardTab.GLOBAL,
-    val selectedMatchweek: Int = 12,
+    val selectedMatchweek: Int = GlobalLeaderboardRules.FANTASY_START_MATCHWEEK,
     val matchweeksTab: MatchweeksTab = MatchweeksTab.CALENDAR,
     val swapPendingPlayerId: String? = null,
     val transferOutPlayerId: String? = null,
@@ -110,7 +113,22 @@ data class FantasyUiState(
     val hasNotificationPermission: Boolean = false,
     // Per-club 6h match lock states (keyed by UPPERCASE club code)
     val clubLocks: Map<String, ClubMatchLockInfo> = emptyMap(),
+    // Coaches Fantasy (local additive v5) & Player matchweek history
+    val coaches: List<CoachEntity> = emptyList(),
+    val playerHistoryByPlayer: Map<String, List<PlayerMatchweekHistoryEntity>> = emptyMap(),
 ) {
+    val selectedCoach: CoachEntity?
+        get() = userTeam?.coachId?.let { id -> coaches.firstOrNull { it.id == id } }
+
+    val playedMatchweeks: List<Int>
+        get() = fixtures
+            .filter { it.homeScore != null && it.awayScore != null }
+            .map { it.matchweekNumber }
+            .distinct()
+            .sorted()
+
+    fun historyForPlayer(playerId: String): List<PlayerMatchweekHistoryEntity> =
+        playerHistoryByPlayer[playerId].orEmpty()
     fun lockInfoFor(clubCode: String): ClubMatchLockInfo? =
         ClubMatchLockEngine.getLockInfo(clubLocks, clubCode)
 
@@ -161,7 +179,7 @@ data class FantasyUiState(
         get() = userTeam?.budgetTotalTnd ?: BudgetFormatter.TOTAL_BUDGET_TND
 
     val budgetRemainingTnd: Long
-        get() = budgetTotalTnd - teamValueTnd
+        get() = budgetTotalTnd - teamValueTnd - (selectedCoach?.priceTnd ?: 0L)
 
     val hasVerifiedPoints: Boolean
         get() = starters.any { it.effectiveTotalPoints != null }
@@ -236,7 +254,7 @@ private data class FilterState(
     val sort: SortOption = SortOption.CLUB_POSITION,
     val viewMode: PlayersViewMode = PlayersViewMode.BY_CLUB,
     val leaderboardTab: LeaderboardTab = LeaderboardTab.GLOBAL,
-    val selectedMatchweek: Int = 12,
+    val selectedMatchweek: Int = GlobalLeaderboardRules.FANTASY_START_MATCHWEEK,
     val matchweeksTab: MatchweeksTab = MatchweeksTab.CALENDAR,
     val swapPendingPlayerId: String? = null,
     val transferOutPlayerId: String? = null,
@@ -318,8 +336,23 @@ class FantasyViewModel(application: Application) : AndroidViewModel(application)
             LeagueAndMatchData(mws, fixtures, lb, leagues, leagueMembers)
         },
         _filters,
-        combine(_reminderSettings, _hasPermission, _nowMillis, _remoteClubLocks) { reminder, perm, nowMs, remoteLocks ->
-            LockAndMeta(reminder, perm, nowMs, remoteLocks)
+        combine(
+            _reminderSettings,
+            _hasPermission,
+            _nowMillis,
+            _remoteClubLocks,
+            combine(repository.coaches, repository.playerHistory) { coaches, history ->
+                coaches to history
+            },
+        ) { reminder, perm, nowMs, remoteLocks, coachAndHistory ->
+            LockAndMeta(
+                reminderSettings = reminder,
+                hasPermission = perm,
+                nowMillis = nowMs,
+                remoteClubLocks = remoteLocks,
+                coaches = coachAndHistory.first,
+                playerHistory = coachAndHistory.second,
+            )
         },
     ) { core, extra, filters, meta ->
         val reminderSettings = meta.reminderSettings
@@ -416,6 +449,8 @@ class FantasyViewModel(application: Application) : AndroidViewModel(application)
             reminderSettings = reminderSettings,
             hasNotificationPermission = hasPermission,
             clubLocks = clubLocks,
+            coaches = meta.coaches,
+            playerHistoryByPlayer = meta.playerHistory.groupBy { it.playerId },
         )
     }.stateIn(
         scope = viewModelScope,
@@ -476,6 +511,48 @@ class FantasyViewModel(application: Application) : AndroidViewModel(application)
             _toastEvents.tryEmit("Joueur mis à jour : ${saved.name}")
         }
         return result
+    }
+
+    fun selectCoach(coachId: String?) {
+        viewModelScope.launch {
+            val hadCoach = uiState.value.userTeam?.coachId != null
+            val res = repository.selectCoach(coachId)
+            // Persistance coachId strictement locale (aucun champ coachId envoyé vers Firestore),
+            // mais on synchronise freeTransfersRemaining lors d'un changement d'entraîneur existant.
+            if (res is ActionResult.Success && hadCoach && coachId != null) {
+                pushTeamInBackground()
+            }
+            handleResult(res)
+        }
+    }
+
+    suspend fun saveCoachOverrideAsAdmin(
+        actorEmail: String?,
+        coachId: String,
+        name: String,
+        clubCode: String,
+        priceTnd: Long,
+        wins: Int,
+        draws: Int,
+        losses: Int,
+        statusNote: String,
+    ): ActionResult {
+        val isAllowed = actorEmail?.trim()?.equals(com.example.update.ADMIN_EMAIL, ignoreCase = true) == true
+        if (!isAllowed) {
+            return ActionResult.Error("Accès refusé : panneau réservé à l'administrateur.")
+        }
+        val res = repository.saveCoachOverrideLocal(
+            coachId = coachId,
+            name = name,
+            clubCode = clubCode,
+            priceTnd = priceTnd,
+            wins = wins,
+            draws = draws,
+            losses = losses,
+            statusNote = statusNote,
+        )
+        handleResult(res)
+        return res
     }
 
     private fun startClubLockTicker() {
@@ -920,4 +997,6 @@ private data class LockAndMeta(
     val hasPermission: Boolean,
     val nowMillis: Long,
     val remoteClubLocks: RemoteClubLockConfig?,
+    val coaches: List<CoachEntity>,
+    val playerHistory: List<PlayerMatchweekHistoryEntity>,
 )

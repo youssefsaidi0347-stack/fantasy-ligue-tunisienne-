@@ -3,6 +3,7 @@ import type { User } from 'firebase/auth';
 import type { DocumentData, QueryDocumentSnapshot } from 'firebase/firestore';
 import { RefreshCw, ShieldCheck, Trophy, Verified, X } from 'lucide-react';
 import {
+  FANTASY_START_MATCHWEEK,
   MAX_MATCHWEEK,
   MAX_POINTS,
   MIN_MATCHWEEK,
@@ -112,7 +113,7 @@ function Avatar({
 export function GlobalLeaderboardPage({ authUser, onToast }: GlobalLeaderboardPageProps) {
   const isAdmin = isAdminEmail(authUser.email);
 
-  const [selectedMw, setSelectedMw] = useState<number>(1);
+  const [selectedMw, setSelectedMw] = useState<number>(FANTASY_START_MATCHWEEK);
   const [loadedLimit, setLoadedLimit] = useState<number>(PAGE_SIZE);
   const [entries, setEntries] = useState<GlobalLeaderboardEntry[]>([]);
   const [lastDoc, setLastDoc] = useState<QueryDocumentSnapshot<DocumentData> | null>(null);

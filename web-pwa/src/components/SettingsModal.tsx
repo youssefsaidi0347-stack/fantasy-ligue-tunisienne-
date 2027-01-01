@@ -14,6 +14,7 @@ interface SettingsModalProps {
   isPromptingInstall?: boolean;
   onOpenVersionAdmin?: () => void;
   onOpenPlayersAdmin?: () => void;
+  onOpenCoachesAdmin?: () => void;
   onInstallClick?: () => void;
   onSignOut?: () => void;
   onClose: () => void;
@@ -34,6 +35,7 @@ export function SettingsModal({
   isPromptingInstall = false,
   onOpenVersionAdmin,
   onOpenPlayersAdmin,
+  onOpenCoachesAdmin,
   onInstallClick,
   onSignOut,
   onClose,
@@ -217,6 +219,18 @@ export function SettingsModal({
                 }}
               >
                 <ShieldAlert size={16} /> Gestion des joueurs (Admin)
+              </button>
+            )}
+            {isAdmin && onOpenCoachesAdmin && (
+              <button
+                className="btn btn-royal"
+                style={{ width: '100%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
+                onClick={() => {
+                  onClose();
+                  onOpenCoachesAdmin();
+                }}
+              >
+                <ShieldAlert size={16} /> Admin Entraîneurs (local)
               </button>
             )}
             <button

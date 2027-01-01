@@ -1,11 +1,13 @@
 package com.example.data.repository
 
 import com.example.data.local.ClubEntity
+import com.example.data.local.CoachEntity
 import com.example.data.local.FixtureEntity
 import com.example.data.local.LeagueMemberEntity
 import com.example.data.local.LeaderboardEntryEntity
 import com.example.data.local.MatchweekEntity
 import com.example.data.local.PlayerEntity
+import com.example.data.local.PlayerMatchweekHistoryEntity
 import com.example.data.local.PrivateLeagueEntity
 import com.example.data.local.TeamMemberEntity
 import com.example.data.local.TransferLogEntity
@@ -60,6 +62,8 @@ interface FantasyRepository {
     val leaderboard: Flow<List<LeaderboardEntryEntity>>
     val privateLeagues: Flow<List<PrivateLeagueEntity>>
     val allLeagueMembers: Flow<List<LeagueMemberEntity>>
+    val coaches: Flow<List<CoachEntity>>
+    val playerHistory: Flow<List<PlayerMatchweekHistoryEntity>>
 
     suspend fun initializeSampleDataIfNeeded()
     suspend fun updateTeamName(newName: String): ActionResult
@@ -70,6 +74,17 @@ interface FantasyRepository {
     suspend fun setViceCaptain(playerId: String): ActionResult
     suspend fun swapStarterAndBench(playerAId: String, playerBId: String): ActionResult
     suspend fun executeTransfer(outPlayerId: String, inPlayerId: String): ActionResult
+    suspend fun selectCoach(coachId: String?): ActionResult
+    suspend fun saveCoachOverrideLocal(
+        coachId: String,
+        name: String,
+        clubCode: String,
+        priceTnd: Long,
+        wins: Int,
+        draws: Int,
+        losses: Int,
+        statusNote: String,
+    ): ActionResult
     suspend fun createPrivateLeague(name: String): ActionResult
     suspend fun joinLeagueByCode(inviteCode: String): ActionResult
     suspend fun resetDemoTeam(): ActionResult

@@ -1,4 +1,4 @@
-import type { ApiFixtureEvent, ApiFixtureSnapshot } from '../types';
+import type { ApiFixtureEvent, ApiFixtureLineup, ApiFixtureSnapshot } from '../types';
 import { normalizeText } from '../utils/format';
 
 const API_FOOTBALL_BASE = 'https://v3.football.api-sports.io';
@@ -141,6 +141,38 @@ export async function fetchFixtureEvents(apiFixtureId: number): Promise<ApiFixtu
         type: ev.type || '',
         detail: ev.detail || '',
       });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchFixtureLineups(apiFixtureId: number): Promise<ApiFixtureLineup[]> {
+  if (!isApiFootballConfigured() || apiFixtureId <= 0) return [];
+  try {
+    const res = await fetch(`${API_FOOTBALL_BASE}/fixtures/lineups?fixture=${apiFixtureId}`, {
+      headers: { 'x-apisports-key': getApiFootballKey(), Accept: 'application/json' },
+    });
+    if (!res.ok) return [];
+    const json = await res.json();
+    const out: ApiFixtureLineup[] = [];
+    for (const item of json.response || []) {
+      const teamCode = mapApiTeamToClubCode(item.team?.name || '');
+      if (!teamCode) continue;
+      const startXI = Array.isArray(item.startXI)
+        ? item.startXI
+            .map((e: { player?: { name?: string } }) => e?.player?.name?.trim() || '')
+            .filter((n: string) => n.length > 0)
+        : [];
+      const substitutes = Array.isArray(item.substitutes)
+        ? item.substitutes
+            .map((e: { player?: { name?: string } }) => e?.player?.name?.trim() || '')
+            .filter((n: string) => n.length > 0)
+        : [];
+      if (startXI.length >= 7) {
+        out.push({ teamCode, startXI, substitutes });
+      }
     }
     return out;
   } catch {

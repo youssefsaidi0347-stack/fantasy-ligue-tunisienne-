@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
-import { AlertTriangle, ArrowLeftRight, CheckCircle2, Lock, Search } from 'lucide-react';
-import type { Club, Player, UserTeam } from '../types';
+import { AlertTriangle, ArrowLeftRight, CheckCircle2, Lock, Search, UserCheck, Users } from 'lucide-react';
+import type { Club, Coach, Player, UserTeam } from '../types';
 import {
   formatTndShort,
   getSquadClubCounts,
@@ -14,33 +14,45 @@ import {
 } from '../utils/format';
 import { getOfficialPlayerPrice } from '../data/officialPrices';
 import { ClubLogo } from '../components/ClubLogo';
+import { CoachCard } from '../components/CoachCard';
 import { getClubLockInfo, type ClubMatchLockInfo } from '../utils/clubMatchLocks';
 
 interface TransfersPageProps {
   team: UserTeam;
   clubs: Club[];
   players: Player[];
+  coaches?: Coach[];
+  initialMode?: 'players' | 'coaches';
   clubLocks: Record<string, ClubMatchLockInfo>;
   remainingBudget: number;
   selectedOutId: string | null;
   onSelectOutId: (playerId: string | null) => void;
   onExecuteTransfer: (outId: string, inId: string) => boolean;
+  onSelectCoach?: (coachId: string | null) => boolean;
 }
 
 export function TransfersPage({
   team,
   clubs,
   players,
+  coaches = [],
+  initialMode = 'players',
   clubLocks,
   remainingBudget,
   selectedOutId,
   onSelectOutId,
   onExecuteTransfer,
+  onSelectCoach,
 }: TransfersPageProps) {
+  const [marketMode, setMarketMode] = useState<'players' | 'coaches'>(initialMode);
   const [search, setSearch] = useState('');
   const [clubFilter, setClubFilter] = useState<string>('ALL');
   const [affordableOnly, setAffordableOnly] = useState(false);
   const [ruleError, setRuleError] = useState<string | null>(null);
+  const selectedCoach = useMemo(
+    () => (team.coachId ? coaches.find((c) => c.id === team.coachId) ?? null : null),
+    [coaches, team.coachId]
+  );
 
   const playersById = useMemo(() => new Map(players.map((p) => [p.id, p])), [players]);
   const squadIds = useMemo(() => new Set(team.members.map((m) => m.playerId)), [team.members]);
@@ -200,7 +212,87 @@ export function TransfersPage({
         </div>
       )}
 
-      {!selectedOut ? (
+      {coaches.length > 0 && (
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button
+            className={marketMode === 'players' ? 'btn btn-gold' : 'btn btn-ghost'}
+            style={{ flex: 1, minHeight: 42, fontSize: '0.8rem' }}
+            onClick={() => {
+              setMarketMode('players');
+              setRuleError(null);
+            }}
+          >
+            <Users size={15} /> Joueurs (15)
+          </button>
+          <button
+            className={marketMode === 'coaches' ? 'btn btn-gold' : 'btn btn-ghost'}
+            style={{ flex: 1, minHeight: 42, fontSize: '0.8rem' }}
+            onClick={() => {
+              setMarketMode('coaches');
+              setRuleError(null);
+            }}
+          >
+            <UserCheck size={15} /> Entraîneurs ({coaches.length})
+          </button>
+        </div>
+      )}
+
+      {marketMode === 'coaches' ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div className="card-elevated" style={{ fontSize: '0.75rem', color: 'var(--text-muted)', lineHeight: 1.4 }}>
+            <strong style={{ color: 'var(--gold-soft)' }}>Règles Entraîneur Fantasy :</strong>{' '}
+            l’entraîneur est <strong>totalement exclu</strong> de la limite des 3 joueurs par club. Son prix de jeu (modifiable par l’administrateur) est déduit du budget total de 100 M TND.
+            {selectedCoach && (
+              <div style={{ marginTop: 6, color: 'var(--success)', fontWeight: 700 }}>
+                Actuel : {selectedCoach.name} ({selectedCoach.clubCode}) — {formatTndShort(selectedCoach.priceTnd)}
+              </div>
+            )}
+          </div>
+
+          <div className="grid-cards">
+            {coaches.map((coach) => {
+              const isSelected = team.coachId === coach.id;
+              const refund = selectedCoach?.priceTnd ?? 0;
+              const projectedRemaining = remainingBudget + refund - coach.priceTnd;
+              const inLock = getClubLockInfo(clubLocks, coach.clubCode);
+              const outLock = selectedCoach ? getClubLockInfo(clubLocks, selectedCoach.clubCode) : undefined;
+              let blockedReason: string | null = null;
+              if (!isSelected) {
+                if (outLock?.isLocked) {
+                  blockedReason = `Entraîneur actuel verrouillé (${selectedCoach?.clubCode}).`;
+                } else if (inLock?.isLocked) {
+                  blockedReason = `Club verrouillé (${coach.clubCode}).`;
+                } else if (projectedRemaining < 0) {
+                  blockedReason = `Budget insuffisant (manque ${formatTndShort(-projectedRemaining)}).`;
+                }
+              }
+              return (
+                <CoachCard
+                  key={coach.id}
+                  coach={coach}
+                  selected={isSelected}
+                  blockedReason={blockedReason}
+                  actionLabel={isSelected ? 'Retirer l’entraîneur' : 'Choisir cet entraîneur'}
+                  onAction={() => {
+                    if (!onSelectCoach) return;
+                    if (isSelected) {
+                      const ok = onSelectCoach(null);
+                      if (ok) setRuleError(null);
+                      return;
+                    }
+                    if (blockedReason) {
+                      setRuleError(blockedReason);
+                      return;
+                    }
+                    const ok = onSelectCoach(coach.id);
+                    if (ok) setRuleError(null);
+                  }}
+                />
+              );
+            })}
+          </div>
+        </div>
+      ) : !selectedOut ? (
         <>
           <div className="font-display" style={{ fontSize: '0.96rem', fontWeight: 800, color: 'var(--gold)', letterSpacing: '0.03em' }}>
             1. CHOISISSEZ LE JOUEUR À REMPLACER

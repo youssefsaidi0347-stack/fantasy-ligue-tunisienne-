@@ -22,6 +22,7 @@ import { db } from './firebase';
 
 export const MIN_MATCHWEEK = 1;
 export const MAX_MATCHWEEK = 30;
+export const FANTASY_START_MATCHWEEK = 13;
 export const TOP_LIMIT = 500;
 export const PAGE_SIZE = 100;
 export const MAX_POINTS = 5000;

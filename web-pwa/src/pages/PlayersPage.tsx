@@ -19,6 +19,7 @@ interface PlayersPageProps {
   playersById: Map<string, Player>;
   teamIds: Set<string>;
   onReplacePlayer: (playerId: string) => void;
+  onInspectPlayer?: (playerId: string) => void;
 }
 
 const POSITIONS: Array<Position | 'ALL'> = ['ALL', 'GK', 'DEF', 'MID', 'FWD'];
@@ -30,6 +31,7 @@ export function PlayersPage({
   playersById,
   teamIds,
   onReplacePlayer,
+  onInspectPlayer,
 }: PlayersPageProps) {
   const [query, setQuery] = useState('');
   const [pos, setPos] = useState<Position | 'ALL'>('ALL');
@@ -150,7 +152,8 @@ export function PlayersPage({
             <article
               key={p.id}
               className={`player-card-2d ${inTeam ? 'in-team' : ''}`}
-              style={{ borderLeft: `4px solid ${posColor}` }}
+              onClick={() => onInspectPlayer?.(p.id)}
+              style={{ borderLeft: `4px solid ${posColor}`, cursor: onInspectPlayer ? 'pointer' : undefined }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                 {/* Club Jersey Showcase Stage with micro Club Crest */}
@@ -279,7 +282,10 @@ export function PlayersPage({
                 <button
                   className="btn btn-gold"
                   style={{ minHeight: 38, padding: '6px 12px', fontSize: '0.76rem', width: '100%' }}
-                  onClick={() => onReplacePlayer(p.id)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onReplacePlayer(p.id);
+                  }}
                 >
                   <ArrowLeftRight size={14} /> Replace Player
                 </button>

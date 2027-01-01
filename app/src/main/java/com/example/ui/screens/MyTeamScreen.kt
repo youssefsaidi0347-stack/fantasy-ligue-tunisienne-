@@ -66,6 +66,7 @@ import com.example.data.model.Formation
 import com.example.data.model.Position
 import com.example.data.model.SquadRules
 import com.example.ui.components.ClubKitJerseyImage
+import com.example.ui.components.CoachCard
 import com.example.ui.components.FootballPitchView
 import com.example.ui.components.PlayerDetailSheet
 import com.example.ui.components.PositionBadge
@@ -95,6 +96,7 @@ fun MyTeamScreen(
     onCancelSwap: () -> Unit,
     onOpenTransferForPlayer: (String) -> Unit,
     onOpenTransfers: () -> Unit,
+    onOpenCoachPicker: () -> Unit = {},
     onUpdateTeamName: (String) -> Unit,
     onResetDemoTeam: () -> Unit,
     onOpenReminders: () -> Unit,
@@ -572,6 +574,73 @@ fun MyTeamScreen(
             }
         }
 
+        // Coach Fantasy slot (hors quota 3 joueurs/club)
+        item {
+            SurfaceCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("team_coach_slot"),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = "ENTRAÎNEUR FANTASY",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                            color = GoldAccent,
+                        )
+                        Text(
+                            text = "Hors quota 3/club",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = SuccessGreen,
+                        )
+                    }
+                    val coach = state.selectedCoach
+                    if (coach != null) {
+                        CoachCard(
+                            coach = coach,
+                            isSelected = true,
+                            isLocked = state.isClubLocked(coach.clubCode),
+                            blockedReason = state.lockInfoFor(coach.clubCode)
+                                ?.takeIf { it.isLocked }
+                                ?.reasonFr,
+                            actionLabel = "Changer d'entraîneur",
+                            onAction = onOpenCoachPicker,
+                        )
+                    } else {
+                        Text(
+                            text = "Aucun entraîneur sélectionné. Choisissez parmi les 16 entraîneurs vérifiés de Ligue 1 (inclus dans le budget de 100 M TND).",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextMuted,
+                        )
+                        OutlinedButton(
+                            onClick = onOpenCoachPicker,
+                            border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.7f)),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("team_pick_coach_button"),
+                        ) {
+                            Text(
+                                text = "Choisir mon entraîneur",
+                                color = GoldAccent,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         item {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -621,6 +690,8 @@ fun MyTeamScreen(
             isCaptain = sp.isCaptain,
             isViceCaptain = sp.isViceCaptain,
             lockInfo = state.lockInfoFor(freshPlayer.clubCode),
+            historyEntries = state.historyForPlayer(freshPlayer.id),
+            playedMatchweeks = state.playedMatchweeks,
             onDismiss = { inspectedPlayer = null },
             onSetCaptain = { onSetCaptain(freshPlayer.id) },
             onSetViceCaptain = onSetViceCaptain?.let { fn -> { fn(freshPlayer.id) } },

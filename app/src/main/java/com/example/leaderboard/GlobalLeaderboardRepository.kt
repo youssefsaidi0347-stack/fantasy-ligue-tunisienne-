@@ -53,6 +53,7 @@ data class MyRankingResult(
  */
 object GlobalLeaderboardRules {
     const val MIN_MATCHWEEK = 1
+    const val FANTASY_START_MATCHWEEK = 13
     const val MAX_MATCHWEEK = 30
     const val TOP_LIMIT = 500
     const val PAGE_SIZE = 100

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
-import { AlertTriangle, ArrowLeftRight, Crown, Lock, RotateCcw, Star } from 'lucide-react';
-import type { Formation, Player, UserTeam } from '../types';
+import { AlertTriangle, ArrowLeftRight, BarChart3, Crown, Lock, RotateCcw, Star, UserCheck } from 'lucide-react';
+import type { Coach, Formation, Player, UserTeam } from '../types';
 import {
   formatTndShort,
   getSquadClubCounts,
@@ -21,6 +21,7 @@ import {
   type ClubMatchLockInfo,
 } from '../utils/clubMatchLocks';
 import { ClubJersey } from '../components/ClubJersey';
+import { CoachCard } from '../components/CoachCard';
 
 interface MyTeamPageProps {
   team: UserTeam;
@@ -28,6 +29,7 @@ interface MyTeamPageProps {
   clubLocks: Record<string, ClubMatchLockInfo>;
   remainingBudget: number;
   userTotalPoints: number;
+  selectedCoach?: Coach | null;
   onChangeFormation: (f: Formation) => void;
   onSetCaptain: (playerId: string) => void;
   onSetViceCaptain: (playerId: string) => void;
@@ -35,7 +37,9 @@ interface MyTeamPageProps {
   onRenameTeam: (name: string) => void;
   onResetTeam: () => void;
   onOpenTransfers: () => void;
+  onOpenCoachPicker?: () => void;
   onReplacePlayer: (playerId: string) => void;
+  onInspectPlayer?: (playerId: string) => void;
 }
 
 
@@ -45,6 +49,7 @@ export function MyTeamPage({
   clubLocks,
   remainingBudget,
   userTotalPoints,
+  selectedCoach = null,
   onChangeFormation,
   onSetCaptain,
   onSetViceCaptain,
@@ -52,7 +57,9 @@ export function MyTeamPage({
   onRenameTeam,
   onResetTeam,
   onOpenTransfers,
+  onOpenCoachPicker,
   onReplacePlayer,
+  onInspectPlayer,
 }: MyTeamPageProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState(false);
@@ -358,6 +365,18 @@ export function MyTeamPage({
                   {selectedIsLocked ? <Lock size={14} /> : <Star size={14} />} Vice-cap. (V)
                 </button>
               )}
+            {onInspectPlayer && (
+              <button
+                className="btn btn-ghost"
+                style={{ minHeight: 38, padding: '6px 12px', fontSize: '0.78rem', borderColor: 'rgba(242,201,76,0.4)', color: 'var(--gold-soft)' }}
+                onClick={() => {
+                  onInspectPlayer(selectedPlayer.id);
+                  setSelectedId(null);
+                }}
+              >
+                <BarChart3 size={14} /> Historique
+              </button>
+            )}
             <button
               className="btn btn-ghost"
               style={{ minHeight: 38, padding: '6px 12px', fontSize: '0.78rem' }}
@@ -565,6 +584,54 @@ export function MyTeamPage({
             );
           })}
         </div>
+      </div>
+
+      {/* Coach Fantasy Slot (outside 3 players/club quota) */}
+      <div className="bench-tray">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+          <span className="section-eyebrow" style={{ fontSize: '0.88rem' }}>
+            Entraîneur Fantasy
+          </span>
+          <span style={{ fontSize: '0.68rem', color: 'var(--success)', fontWeight: 700 }}>
+            Hors quota 3 joueurs/club
+          </span>
+        </div>
+        {selectedCoach ? (
+          <CoachCard
+            coach={selectedCoach}
+            selected={true}
+            compact={true}
+            actionLabel="Changer d’entraîneur"
+            onAction={onOpenCoachPicker || onOpenTransfers}
+          />
+        ) : (
+          <div
+            className="card-elevated"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+              padding: '12px 14px',
+              borderStyle: 'dashed',
+              borderColor: 'rgba(242,201,76,0.45)',
+            }}
+          >
+            <div>
+              <div style={{ fontWeight: 800, fontSize: '0.9rem' }}>Aucun entraîneur sélectionné</div>
+              <div style={{ fontSize: '0.73rem', color: 'var(--text-muted)', marginTop: 2 }}>
+                Budget restant : <strong style={{ color: 'var(--success)' }}>{formatTndShort(remainingBudget)}</strong> • Hors quota club
+              </div>
+            </div>
+            <button
+              className="btn btn-gold"
+              style={{ minHeight: 40, padding: '6px 12px', fontSize: '0.76rem', flexShrink: 0 }}
+              onClick={onOpenCoachPicker || onOpenTransfers}
+            >
+              <UserCheck size={15} /> Choisir
+            </button>
+          </div>
+        )}
       </div>
 
       <div style={{ display: 'flex', gap: 10 }}>

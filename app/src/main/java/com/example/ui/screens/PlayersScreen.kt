@@ -488,6 +488,9 @@ fun PlayersScreen(
             isInSquad = squadEntry != null,
             isStarter = squadEntry?.isStarter == true,
             isCaptain = squadEntry?.isCaptain == true,
+            lockInfo = state.lockInfoFor(freshPlayer.clubCode),
+            historyEntries = state.historyForPlayer(freshPlayer.id),
+            playedMatchweeks = state.playedMatchweeks,
             onDismiss = { inspectedPlayer = null },
             onSetCaptain = if (squadEntry?.isStarter == true) {
                 { onSetCaptain(freshPlayer.id) }

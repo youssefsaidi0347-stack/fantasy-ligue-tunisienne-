@@ -29,8 +29,67 @@ export interface Player {
   assists: number | null;
   cleanSheets: number | null;
   yellowCards: number | null;
+  redCards?: number | null;
   verificationStatus: string;
   verificationNote: string;
+}
+
+export type CoachStatus = 'VERIFIED' | 'DEPARTURE_UNCONFIRMED';
+
+export interface Coach {
+  id: string;
+  clubCode: string;
+  clubName: string;
+  clubColor: string;
+  name: string;
+  priceTnd: number;
+  wins: number;
+  draws: number;
+  losses: number;
+  leaguePoints: number;
+  played: number;
+  winRate: number;
+  fantasyPoints: number | null;
+  status: CoachStatus;
+  statusNote: string;
+  verifiedAt: string;
+  sources: string[];
+  updatedAt?: number;
+}
+
+export interface CoachOverride {
+  coachId: string;
+  name: string;
+  clubCode: string;
+  priceTnd: number;
+  wins?: number;
+  draws?: number;
+  losses?: number;
+  statusNote?: string;
+  updatedAt: number;
+}
+
+export type MatchweekHistoryStatus = 'VERIFIED' | 'UNAVAILABLE';
+
+export interface PlayerMatchweekHistoryEntry {
+  playerId: string;
+  matchweek: number;
+  points: number | null;
+  status: MatchweekHistoryStatus;
+  goals?: number;
+  assists?: number;
+  yellowCards?: number;
+  redCards?: number;
+  cleanSheet?: boolean;
+  teamWinBonus?: boolean;
+  source?: string;
+  updatedAt?: number;
+}
+
+export interface ApiFixtureLineup {
+  teamCode: string;
+  startXI: string[];
+  substitutes: string[];
 }
 
 export interface Matchweek {
@@ -71,6 +130,7 @@ export interface UserTeam {
   formation: Formation;
   captainPlayerId: string | null;
   viceCaptainPlayerId: string | null;
+  coachId?: string | null;
   freeTransfersRemaining: number;
   members: TeamMember[];
 }

@@ -127,3 +127,29 @@ enum class LeaderboardTab(val labelFr: String) {
     GLOBAL("Global"),
     WEEKLY("Hebdomadaire"),
 }
+
+enum class CoachStatus(val labelFr: String) {
+    VERIFIED("Vérifié"),
+    DEPARTURE_UNCONFIRMED("Départ non confirmé"),
+}
+
+enum class MatchweekHistoryStatus {
+    VERIFIED,
+    UNAVAILABLE,
+}
+
+object CoachRules {
+    const val VERIFIED_DATE = "01/01/2027"
+    const val MIN_PRICE_TND = 1_500_000L
+    const val MAX_PRICE_TND = 10_000_000L
+
+    fun validateCoachOverride(name: String, priceTnd: Long): String? {
+        val clean = name.trim()
+        if (clean.length < 3) return "Le nom de l'entraîneur doit contenir au moins 3 caractères."
+        if (clean.length > 80) return "Le nom de l'entraîneur est trop long (max 80 caractères)."
+        if (priceTnd < MIN_PRICE_TND || priceTnd > MAX_PRICE_TND) {
+            return "Le prix de jeu doit être compris entre 1,5 M et 10,0 M TND."
+        }
+        return null
+    }
+}

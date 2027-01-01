@@ -104,6 +104,30 @@ interface PlayerDao {
         yellowCards: Int,
         cleanSheets: Int,
     )
+
+    @Query(
+        """
+        UPDATE players
+        SET fantasyPoints = :fantasyPoints,
+            lastWeekPoints = :lastWeekPoints,
+            goals = :goals,
+            assists = :assists,
+            yellowCards = :yellowCards,
+            redCards = :redCards,
+            cleanSheets = :cleanSheets
+        WHERE id = :playerId
+        """
+    )
+    suspend fun updatePlayerStatsV5(
+        playerId: String,
+        fantasyPoints: Int,
+        lastWeekPoints: Int,
+        goals: Int,
+        assists: Int,
+        yellowCards: Int,
+        redCards: Int,
+        cleanSheets: Int,
+    )
 }
 
 @Dao
@@ -146,6 +170,9 @@ interface TeamDao {
 
     @Query("DELETE FROM transfer_logs")
     suspend fun clearTransferLogs()
+
+    @Query("UPDATE user_team SET coachId = :coachId, updatedAt = :updatedAt WHERE id = 1")
+    suspend fun updateCoachId(coachId: String?, updatedAt: Long)
 }
 
 @Dao
@@ -158,6 +185,9 @@ interface MatchweekDao {
 
     @Query("SELECT COUNT(*) FROM matchweeks")
     suspend fun countMatchweeks(): Int
+
+    @Query("SELECT * FROM matchweeks ORDER BY number ASC")
+    suspend fun getMatchweeksOnce(): List<MatchweekEntity>
 
     @Query("SELECT * FROM fixtures ORDER BY matchweekNumber ASC, id ASC")
     suspend fun getFixturesOnce(): List<FixtureEntity>
@@ -265,4 +295,40 @@ interface ProcessedMatchEventDao {
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertIgnore(event: ProcessedMatchEventEntity): Long
+}
+
+@Dao
+interface CoachDao {
+    @Query("SELECT * FROM coaches ORDER BY priceTnd DESC, name ASC")
+    fun observeAllCoaches(): Flow<List<CoachEntity>>
+
+    @Query("SELECT * FROM coaches ORDER BY priceTnd DESC, name ASC")
+    suspend fun getAllCoachesOnce(): List<CoachEntity>
+
+    @Query("SELECT * FROM coaches WHERE id = :id LIMIT 1")
+    suspend fun getCoachById(id: String): CoachEntity?
+
+    @Query("SELECT COUNT(*) FROM coaches")
+    suspend fun countCoaches(): Int
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAllIgnore(coaches: List<CoachEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCoach(coach: CoachEntity)
+}
+
+@Dao
+interface PlayerHistoryDao {
+    @Query("SELECT * FROM player_matchweek_history ORDER BY matchweek ASC")
+    fun observeAllHistory(): Flow<List<PlayerMatchweekHistoryEntity>>
+
+    @Query("SELECT * FROM player_matchweek_history WHERE playerId = :playerId ORDER BY matchweek ASC")
+    fun observeHistoryForPlayer(playerId: String): Flow<List<PlayerMatchweekHistoryEntity>>
+
+    @Query("SELECT * FROM player_matchweek_history WHERE playerId = :playerId AND matchweek = :matchweek LIMIT 1")
+    suspend fun getEntryOnce(playerId: String, matchweek: Int): PlayerMatchweekHistoryEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertEntry(entry: PlayerMatchweekHistoryEntity)
 }
